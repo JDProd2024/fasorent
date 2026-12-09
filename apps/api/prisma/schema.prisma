@@ -1,0 +1,2235 @@
+// FasoRent — modèle de données V1.0 (étape 3 de l'Annexe B, FASORENT-SPEC-001)
+//
+// Conventions (§12.2) :
+// - identifiants UUID v7 (non séquentiels, triables dans le temps) ;
+// - montants en BigInt, unité mineure de la devise (XOF : 0 décimale), devise stockée à côté ;
+// - horodatages timestamptz, stockés en UTC ;
+// - suppression logique via deletedAt là où l'historique doit être conservé ;
+// - contraintes non exprimables en Prisma (exclusion, CHECK, immutabilité, recherche)
+//   ajoutées dans la migration 0002_constraints (SQL).
+// Les choix marqués A-xx renvoient aux propositions du doc « Ambiguïtés et architecture ».
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────── Référentiel multi-pays ───────────────────────────────
+
+model Currency {
+  code      String  @id @db.Char(3) // ISO 4217
+  minorUnit Int // XOF = 0
+  symbol    String
+  isActive  Boolean @default(true)
+
+  countries           Country[]
+  listings            Listing[]
+  bookings            Booking[]
+  paymentTransactions PaymentTransaction[]
+  ledgerAccounts      LedgerAccount[]
+
+  @@map("currencies")
+}
+
+model Country {
+  code          String  @id @db.Char(2) // ISO 3166-1 alpha-2
+  name          String
+  currencyCode  String  @db.Char(3)
+  timezone      String // ex. Africa/Ouagadougou
+  defaultLocale String  @default("fr")
+  phonePrefix   String
+  isActive      Boolean @default(false)
+
+  currency Currency @relation(fields: [currencyCode], references: [code])
+
+  users             User[]
+  organizations     Organization[]
+  listings          Listing[]
+  bookings          Booking[]
+  paymentProviders  PaymentProvider[]
+  commissionRules   CommissionRule[]
+  subscriptionPlans SubscriptionPlan[]
+  systemSettings    SystemSetting[]
+
+  @@map("countries")
+}
+
+// ─────────────────────────────── Identité ───────────────────────────────
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+model User {
+  id              String     @id @default(uuid(7)) @db.Uuid
+  phone           String     @unique // E.164
+  email           String?    @unique
+  passwordHash    String // Argon2id
+  status          UserStatus @default(ACTIVE)
+  phoneVerifiedAt DateTime?  @db.Timestamptz(3)
+  emailVerifiedAt DateTime?  @db.Timestamptz(3)
+  mfaSecretEnc    String? // TOTP chiffré, obligatoire pour rôles admin/finance
+  locale          String     @default("fr")
+  countryCode     String     @db.Char(2)
+  lastLoginAt     DateTime?  @db.Timestamptz(3)
+  createdAt       DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @db.Timestamptz(3)
+  deletedAt       DateTime?  @db.Timestamptz(3)
+
+  country Country @relation(fields: [countryCode], references: [code])
+
+  userProfile                UserProfile?
+  sessions                   Session[]
+  pushDevices                PushDevice[]
+  userRoles                  UserRole[]                  @relation("UserRoles")
+  userRolesGranted           UserRole[]                  @relation("UserRolesGranted")
+  orgMemberships             OrganizationMember[]        @relation("OrgMemberships")
+  orgInvitations             OrganizationMember[]        @relation("OrgInvitations")
+  userVerifications          Verification[]              @relation("UserVerifications")
+  verificationsReviewed      Verification[]              @relation("VerificationsReviewed")
+  mediaFiles                 MediaFile[]
+  listingsOwned              Listing[]                   @relation("ListingsOwned")
+  favorites                  Favorite[]
+  inventoryLocations         InventoryLocation[]
+  maintenanceRecords         MaintenanceRecord[]
+  availabilityBlocks         AvailabilityBlock[]
+  cancellationPolicyVersions CancellationPolicyVersion[]
+  bookingsAsRenter           Booking[]                   @relation("BookingsAsRenter")
+  bookingsAsOwner            Booking[]                   @relation("BookingsAsOwner")
+  bookingEvents              BookingEvent[]
+  bookingExtensions          BookingExtension[]
+  cancellations              Cancellation[]
+  paymentsPaid               PaymentTransaction[]        @relation("PaymentsPaid")
+  paymentsConfirmed          PaymentTransaction[]        @relation("PaymentsConfirmed")
+  refundsRequested           Refund[]                    @relation("RefundsRequested")
+  refundsApproved            Refund[]                    @relation("RefundsApproved")
+  commissionRules            CommissionRule[]
+  ledgerAccounts             LedgerAccount[]
+  deposits                   Deposit[]
+  payoutAccounts             PayoutAccount[]
+  payoutsRequested           Payout[]                    @relation("PayoutsRequested")
+  payoutsApproved            Payout[]                    @relation("PayoutsApproved")
+  reconciliationRecords      ReconciliationRecord[]
+  contractSignatures         ContractSignature[]
+  handovers                  Handover[]
+  deliveryZones              DeliveryZone[]
+  conversationMembers        ConversationMember[]
+  messages                   Message[]
+  notifications              Notification[]
+  notificationPreferences    NotificationPreference[]
+  reviewsWritten             Review[]                    @relation("ReviewsWritten")
+  reviewsReceived            Review[]                    @relation("ReviewsReceived")
+  reportsFiled               Report[]                    @relation("ReportsFiled")
+  reportsHandled             Report[]                    @relation("ReportsHandled")
+  disputesOpened             Dispute[]                   @relation("DisputesOpened")
+  disputesAssigned           Dispute[]                   @relation("DisputesAssigned")
+  disputeEvidence            DisputeEvidence[]
+  disputeMessages            DisputeMessage[]
+  moderationActions          ModerationAction[]
+  invoices                   Invoice[]
+  adminActions               AdminAction[]
+  auditLogs                  AuditLog[]
+  systemSettings             SystemSetting[]
+  idempotencyKeys            IdempotencyKey[]
+
+  @@map("users")
+}
+
+model UserProfile {
+  userId        String  @id @db.Uuid
+  firstName     String?
+  lastName      String?
+  displayName   String
+  bio           String?
+  city          String?
+  avatarMediaId String? @db.Uuid
+
+  user   User       @relation(fields: [userId], references: [id])
+  avatar MediaFile? @relation(fields: [avatarMediaId], references: [id])
+
+  @@map("user_profiles")
+}
+
+model Session {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String    @unique
+  rotatedFromId    String?   @db.Uuid
+  userAgent        String?
+  ip               String?
+  expiresAt        DateTime  @db.Timestamptz(3)
+  revokedAt        DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model PushDevice {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  userId     String   @db.Uuid
+  token      String   @unique
+  platform   String // android | ios | web
+  lastSeenAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("push_devices")
+}
+
+// Rôles plateforme (§2, §9.3) : MODERATOR, SUPPORT, FINANCE_AGENT, ADMIN, SUPER_ADMIN, ANALYST (A-05)
+model Role {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  key         String  @unique
+  name        String
+  isSystem    Boolean @default(true)
+  requiresMfa Boolean @default(false)
+
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String @id @default(uuid(7)) @db.Uuid
+  key         String @unique // ex. booking.refund.approve
+  description String
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @db.Uuid
+  permissionId String @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id])
+  permission Permission @relation(fields: [permissionId], references: [id])
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId      String   @db.Uuid
+  roleId      String   @db.Uuid
+  grantedById String?  @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  user      User  @relation("UserRoles", fields: [userId], references: [id])
+  role      Role  @relation(fields: [roleId], references: [id])
+  grantedBy User? @relation("UserRolesGranted", fields: [grantedById], references: [id])
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+model Organization {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  name               String
+  legalName          String?
+  registrationNumber String? // RCCM / IFU
+  countryCode        String             @db.Char(2)
+  status             OrganizationStatus @default(ACTIVE)
+  createdAt          DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
+  deletedAt          DateTime?          @db.Timestamptz(3)
+
+  country Country @relation(fields: [countryCode], references: [code])
+
+  agencies            Agency[]
+  organizationMembers OrganizationMember[]
+  verifications       Verification[]
+  listings            Listing[]
+  inventoryLocations  InventoryLocation[]
+  bookings            Booking[]
+  ledgerAccounts      LedgerAccount[]
+  payoutAccounts      PayoutAccount[]
+  deliveryZones       DeliveryZone[]
+  deliveries          Delivery[]
+  subscriptions       Subscription[]
+  invoices            Invoice[]
+
+  @@map("organizations")
+}
+
+enum OrgRole {
+  OWNER
+  MANAGER
+  AGENT
+  ACCOUNTANT
+  VIEWER
+}
+
+model Agency {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String
+  city           String?
+  address        String?
+  latitude       Decimal?  @db.Decimal(9, 6)
+  longitude      Decimal?  @db.Decimal(9, 6)
+  deletedAt      DateTime? @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  organizationMembers OrganizationMember[]
+  listings            Listing[]
+  inventoryLocations  InventoryLocation[]
+
+  @@index([organizationId])
+  @@map("agencies")
+}
+
+model OrganizationMember {
+  organizationId String    @db.Uuid
+  userId         String    @db.Uuid
+  role           OrgRole
+  agencyId       String?   @db.Uuid // restreint le membre à une agence
+  invitedById    String?   @db.Uuid
+  joinedAt       DateTime  @default(now()) @db.Timestamptz(3)
+  removedAt      DateTime? @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User         @relation("OrgMemberships", fields: [userId], references: [id])
+  agency       Agency?      @relation(fields: [agencyId], references: [id])
+  invitedBy    User?        @relation("OrgInvitations", fields: [invitedById], references: [id])
+
+  @@id([organizationId, userId])
+  @@index([userId])
+  @@map("organization_members")
+}
+
+enum VerificationKind {
+  PHONE
+  EMAIL
+  IDENTITY
+  BUSINESS
+}
+
+// Statuts imposés par §8.1
+enum VerificationStatus {
+  NOT_VERIFIED
+  PENDING
+  IN_REVIEW
+  VERIFIED
+  REFUSED
+  EXPIRED
+  SUSPENDED
+}
+
+model Verification {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  kind           VerificationKind
+  status         VerificationStatus @default(PENDING)
+  userId         String?            @db.Uuid
+  organizationId String?            @db.Uuid
+  providerKey    String?
+  providerRef    String?
+  reviewedById   String?            @db.Uuid
+  reason         String?
+  decidedAt      DateTime?          @db.Timestamptz(3)
+  expiresAt      DateTime?          @db.Timestamptz(3)
+  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+
+  user         User?         @relation("UserVerifications", fields: [userId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
+  reviewedBy   User?         @relation("VerificationsReviewed", fields: [reviewedById], references: [id])
+
+  verificationDocuments VerificationDocument[]
+
+  @@index([userId, kind])
+  @@index([organizationId, kind])
+  @@index([status])
+  @@map("verifications")
+}
+
+// Documents sensibles : bucket privé uniquement, jamais publics (§8.1)
+model VerificationDocument {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  verificationId String    @db.Uuid
+  kind           String // cni, passeport, rccm, ifu, selfie…
+  mediaId        String    @db.Uuid
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  purgeAfter     DateTime? @db.Timestamptz(3) // durée de conservation (§14.2)
+
+  verification Verification @relation(fields: [verificationId], references: [id])
+  media        MediaFile    @relation(fields: [mediaId], references: [id])
+
+  @@map("verification_documents")
+}
+
+// ─────────────────────────────── Médias ───────────────────────────────
+
+enum MediaVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum MediaScanStatus {
+  PENDING
+  CLEAN
+  REJECTED
+}
+
+model MediaFile {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  ownerUserId String          @db.Uuid
+  visibility  MediaVisibility
+  storageKey  String          @unique
+  mimeType    String
+  sizeBytes   Int
+  width       Int?
+  height      Int?
+  durationSec Int?
+  sha256      String          @db.Char(64)
+  scanStatus  MediaScanStatus @default(PENDING)
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+  deletedAt   DateTime?       @db.Timestamptz(3)
+
+  owner User @relation(fields: [ownerUserId], references: [id])
+
+  userProfiles          UserProfile[]
+  verificationDocuments VerificationDocument[]
+  listingAttributes     ListingAttribute[]
+  listingMedia          ListingMedia[]
+  paymentTransactions   PaymentTransaction[]
+  contractVersions      ContractVersion[]
+  handoverMedia         HandoverMedia[]
+  deliveries            Delivery[]
+  messageAttachments    MessageAttachment[]
+  disputeEvidence       DisputeEvidence[]
+  invoices              Invoice[]
+
+  @@index([ownerUserId])
+  @@map("media_files")
+}
+
+// ─────────────────────────────── Catalogue ───────────────────────────────
+
+enum RegulationLevel {
+  NONE
+  REINFORCED // publication après vérification renforcée (A-02)
+  FORBIDDEN
+}
+
+enum TimeGranularity {
+  HOUR
+  DAY
+}
+
+enum BookingMode {
+  INSTANT
+  REQUEST
+  VERIFIED
+}
+
+model Category {
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  parentId           String?         @db.Uuid
+  slug               String          @unique
+  position           Int             @default(0)
+  isActive           Boolean         @default(true)
+  regulationLevel    RegulationLevel @default(NONE)
+  timeGranularity    TimeGranularity @default(DAY) // A-07
+  defaultBookingMode BookingMode     @default(REQUEST)
+  holdMinutes        Int             @default(15) // A-09
+  acceptHours        Int             @default(24)
+  paymentHours       Int             @default(2)
+  allowDirectPayment Boolean         @default(false) // A-16
+  createdAt          DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime        @updatedAt @db.Timestamptz(3)
+
+  parent Category? @relation("CategoryTree", fields: [parentId], references: [id])
+
+  children                     Category[]                   @relation("CategoryTree")
+  categoryTranslations         CategoryTranslation[]
+  categoryAttributes           CategoryAttribute[]
+  listings                     Listing[]
+  categoryCancellationPolicies CategoryCancellationPolicy[]
+  commissionRules              CommissionRule[]
+  contractTemplates            ContractTemplate[]
+
+  @@index([parentId, position])
+  @@map("categories")
+}
+
+model CategoryTranslation {
+  categoryId  String  @db.Uuid
+  locale      String
+  name        String
+  description String?
+
+  category Category @relation(fields: [categoryId], references: [id])
+
+  @@id([categoryId, locale])
+  @@map("category_translations")
+}
+
+enum AttributeType {
+  TEXT
+  LONG_TEXT
+  INTEGER
+  DECIMAL
+  BOOLEAN
+  SELECT
+  MULTI_SELECT
+  DATE
+  DATE_RANGE
+  PHOTO
+  DOCUMENT
+  MEASURE
+}
+
+model CategoryAttribute {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  categoryId         String        @db.Uuid
+  key                String
+  type               AttributeType
+  unit               String? // pour MEASURE : kg, m², places…
+  labels             Json // { "fr": "Nombre de places", "en": "Seats" }
+  isRequired         Boolean       @default(false)
+  isFilterable       Boolean       @default(false)
+  isVisible          Boolean       @default(true)
+  isSensitive        Boolean       @default(false)
+  requiresValidation Boolean       @default(false)
+  position           Int           @default(0)
+  isActive           Boolean       @default(true)
+
+  category Category @relation(fields: [categoryId], references: [id])
+
+  attributeOptions  AttributeOption[]
+  listingAttributes ListingAttribute[]
+
+  @@unique([categoryId, key])
+  @@map("category_attributes")
+}
+
+model AttributeOption {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  attributeId String  @db.Uuid
+  value       String
+  labels      Json
+  position    Int     @default(0)
+  isActive    Boolean @default(true)
+
+  attribute CategoryAttribute @relation(fields: [attributeId], references: [id])
+
+  @@unique([attributeId, value])
+  @@map("attribute_options")
+}
+
+// Statuts imposés par §3.5 (DELETED = suppression logique via deletedAt)
+enum ListingStatus {
+  DRAFT
+  SUBMITTED
+  IN_REVIEW
+  PUBLISHED
+  REFUSED
+  SUSPENDED
+  ARCHIVED
+}
+
+enum ItemCondition {
+  NEW
+  VERY_GOOD
+  GOOD
+  FAIR
+}
+
+enum PriceUnit {
+  HOUR
+  DAY
+  WEEK
+  MONTH
+}
+
+model Listing {
+  id                     String                                @id @default(uuid(7)) @db.Uuid
+  ownerUserId            String                                @db.Uuid
+  organizationId         String?                               @db.Uuid
+  agencyId               String?                               @db.Uuid
+  categoryId             String                                @db.Uuid
+  title                  String
+  description            String
+  status                 ListingStatus                         @default(DRAFT)
+  condition              ItemCondition?
+  bookingMode            BookingMode
+  countryCode            String                                @db.Char(2)
+  currency               String                                @db.Char(3)
+  basePriceAmount        BigInt
+  basePriceUnit          PriceUnit
+  depositAmount          BigInt                                @default(0)
+  minDurationMinutes     Int?
+  maxDurationMinutes     Int?
+  preparationMinutes     Int                                   @default(0)
+  cancellationPolicyId   String?                               @db.Uuid
+  pickupEnabled          Boolean                               @default(true)
+  ownerDeliveryEnabled   Boolean                               @default(false)
+  partnerDeliveryEnabled Boolean                               @default(false)
+  conditions             String?
+  city                   String
+  commune                String?
+  district               String?
+  latitude               Decimal?                              @db.Decimal(9, 6)
+  longitude              Decimal?                              @db.Decimal(9, 6)
+  // Colonnes générées par la base (migration constraints) : ne jamais les écrire depuis l'application
+  location               Unsupported("geography(Point,4326)")? @default(dbgenerated())
+  searchVector           Unsupported("tsvector")?              @default(dbgenerated())
+  publishedAt            DateTime?                             @db.Timestamptz(3)
+  createdAt              DateTime                              @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime                              @updatedAt @db.Timestamptz(3)
+  deletedAt              DateTime?                             @db.Timestamptz(3)
+
+  owner              User                @relation("ListingsOwned", fields: [ownerUserId], references: [id])
+  organization       Organization?       @relation(fields: [organizationId], references: [id])
+  agency             Agency?             @relation(fields: [agencyId], references: [id])
+  category           Category            @relation(fields: [categoryId], references: [id])
+  country            Country             @relation(fields: [countryCode], references: [code])
+  currencyRef        Currency            @relation(fields: [currency], references: [code])
+  cancellationPolicy CancellationPolicy? @relation(fields: [cancellationPolicyId], references: [id])
+
+  listingAttributes  ListingAttribute[]
+  listingMedia       ListingMedia[]
+  favorites          Favorite[]
+  assets             Asset[]
+  availabilityRules  AvailabilityRule[]
+  availabilityBlocks AvailabilityBlock[]
+  pricingRules       PricingRule[]
+  seasonalPrices     SeasonalPrice[]
+  bookingItems       BookingItem[]
+  conversations      Conversation[]
+  reviews            Review[]
+  sponsoredListings  SponsoredListing[]
+
+  @@index([status, categoryId, city])
+  @@index([searchVector], type: Gin)
+  @@index([location], type: Gist)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "listings_title_trgm_idx")
+  @@index([ownerUserId, status])
+  @@index([organizationId, status])
+  @@map("listings")
+}
+
+model ListingAttribute {
+  listingId   String    @db.Uuid
+  attributeId String    @db.Uuid
+  valueText   String?
+  valueNumber Decimal?  @db.Decimal(18, 4)
+  valueBool   Boolean?
+  valueDate   DateTime? @db.Date
+  valueDateTo DateTime? @db.Date
+  optionIds   String[]  @db.Uuid
+  mediaId     String?   @db.Uuid
+  validatedAt DateTime? @db.Timestamptz(3)
+
+  listing   Listing           @relation(fields: [listingId], references: [id])
+  attribute CategoryAttribute @relation(fields: [attributeId], references: [id])
+  media     MediaFile?        @relation(fields: [mediaId], references: [id])
+
+  @@id([listingId, attributeId])
+  @@index([attributeId, valueNumber])
+  @@map("listing_attributes")
+}
+
+model ListingMedia {
+  listingId String  @db.Uuid
+  mediaId   String  @db.Uuid
+  position  Int     @default(0)
+  isCover   Boolean @default(false)
+
+  listing Listing   @relation(fields: [listingId], references: [id])
+  media   MediaFile @relation(fields: [mediaId], references: [id])
+
+  @@id([listingId, mediaId])
+  @@map("listing_media")
+}
+
+model Favorite {
+  userId    String   @db.Uuid
+  listingId String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user    User    @relation(fields: [userId], references: [id])
+  listing Listing @relation(fields: [listingId], references: [id])
+
+  @@id([userId, listingId])
+  @@map("favorites")
+}
+
+model InventoryLocation {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  ownerUserId    String?   @db.Uuid
+  organizationId String?   @db.Uuid
+  agencyId       String?   @db.Uuid
+  name           String
+  address        String?
+  latitude       Decimal?  @db.Decimal(9, 6)
+  longitude      Decimal?  @db.Decimal(9, 6)
+  deletedAt      DateTime? @db.Timestamptz(3)
+
+  owner        User?         @relation(fields: [ownerUserId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
+  agency       Agency?       @relation(fields: [agencyId], references: [id])
+
+  assets Asset[]
+
+  @@map("inventory_locations")
+}
+
+enum AssetStatus {
+  AVAILABLE
+  MAINTENANCE
+  RETIRED
+}
+
+// Unité physique (§3.6) : une annonce porte 1..n unités ; la réservation porte sur une quantité (A-03)
+model Asset {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  listingId       String         @db.Uuid
+  inventoryNumber String
+  condition       ItemCondition?
+  status          AssetStatus    @default(AVAILABLE)
+  locationId      String?        @db.Uuid
+  notes           String?
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  retiredAt       DateTime?      @db.Timestamptz(3)
+
+  listing  Listing            @relation(fields: [listingId], references: [id])
+  location InventoryLocation? @relation(fields: [locationId], references: [id])
+
+  maintenanceRecords MaintenanceRecord[]
+  availabilityBlocks AvailabilityBlock[]
+  assetOccupancies   AssetOccupancy[]
+
+  @@unique([listingId, inventoryNumber])
+  @@map("assets")
+}
+
+model MaintenanceRecord {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  assetId     String   @db.Uuid
+  startsAt    DateTime @db.Timestamptz(3)
+  endsAt      DateTime @db.Timestamptz(3)
+  description String
+  costAmount  BigInt?
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  asset     Asset @relation(fields: [assetId], references: [id])
+  createdBy User  @relation(fields: [createdById], references: [id])
+
+  @@index([assetId, startsAt])
+  @@map("maintenance_records")
+}
+
+// ─────────────────────────────── Disponibilité et tarifs ───────────────────────────────
+
+// Disponibilité récurrente (§4.2) : ex. lundi–vendredi 08:00–18:00
+model AvailabilityRule {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  listingId String    @db.Uuid
+  weekdays  Int[] // 1 = lundi … 7 = dimanche
+  startTime String    @db.Char(5) // HH:MM heure locale du pays
+  endTime   String    @db.Char(5)
+  validFrom DateTime? @db.Date
+  validTo   DateTime? @db.Date
+
+  listing Listing @relation(fields: [listingId], references: [id])
+
+  @@map("availability_rules")
+}
+
+enum BlockReason {
+  MANUAL
+  MAINTENANCE
+  PREPARATION
+}
+
+model AvailabilityBlock {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  listingId   String      @db.Uuid
+  assetId     String?     @db.Uuid // null = toutes les unités de l'annonce
+  startsAt    DateTime    @db.Timestamptz(3)
+  endsAt      DateTime    @db.Timestamptz(3)
+  reason      BlockReason
+  note        String?
+  createdById String      @db.Uuid
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  deletedAt   DateTime?   @db.Timestamptz(3)
+
+  listing   Listing @relation(fields: [listingId], references: [id])
+  asset     Asset?  @relation(fields: [assetId], references: [id])
+  createdBy User    @relation(fields: [createdById], references: [id])
+
+  assetOccupancies AssetOccupancy[]
+
+  @@index([listingId, startsAt])
+  @@map("availability_blocks")
+}
+
+enum OccupancySource {
+  HOLD // blocage temporaire pendant la réservation (A-09)
+  BOOKING
+  BLOCK
+}
+
+// Table d'occupation unique par unité : la contrainte d'exclusion (0002) interdit
+// deux occupations actives qui se chevauchent sur la même unité (§4.5, REC-006).
+model AssetOccupancy {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  assetId       String          @db.Uuid
+  startsAt      DateTime        @db.Timestamptz(3)
+  endsAt        DateTime        @db.Timestamptz(3) // inclut le délai de préparation
+  source        OccupancySource
+  bookingItemId String?         @db.Uuid
+  blockId       String?         @db.Uuid
+  expiresAt     DateTime?       @db.Timestamptz(3) // pour HOLD
+  releasedAt    DateTime?       @db.Timestamptz(3) // non null = occupation inactive
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+
+  asset       Asset              @relation(fields: [assetId], references: [id])
+  bookingItem BookingItem?       @relation(fields: [bookingItemId], references: [id])
+  block       AvailabilityBlock? @relation(fields: [blockId], references: [id])
+
+  @@index([assetId, startsAt])
+  @@index([expiresAt])
+  @@map("asset_occupancies")
+}
+
+enum PricingRuleKind {
+  DEGRESSIVE // remise à partir d'une durée
+  LONG_TERM
+  CUSTOM // prix négocié / personnalisé
+}
+
+// Priorité d'application (A-08) : CUSTOM > saisonnier > DEGRESSIVE/LONG_TERM > prix de base
+model PricingRule {
+  id                 String          @id @default(uuid(7)) @db.Uuid
+  listingId          String          @db.Uuid
+  kind               PricingRuleKind
+  unit               PriceUnit
+  minDurationMinutes Int?
+  amount             BigInt? // prix unitaire remplaçant
+  percentOffBps      Int? // ou remise en points de base
+  priority           Int             @default(0)
+  validFrom          DateTime?       @db.Timestamptz(3)
+  validTo            DateTime?       @db.Timestamptz(3)
+  isActive           Boolean         @default(true)
+
+  listing Listing @relation(fields: [listingId], references: [id])
+
+  @@index([listingId, isActive])
+  @@map("pricing_rules")
+}
+
+model SeasonalPrice {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  listingId String    @db.Uuid
+  name      String?
+  startsOn  DateTime  @db.Date
+  endsOn    DateTime  @db.Date
+  unit      PriceUnit
+  amount    BigInt
+
+  listing Listing @relation(fields: [listingId], references: [id])
+
+  @@index([listingId, startsOn])
+  @@map("seasonal_prices")
+}
+
+// ─────────────────────────────── Annulation ───────────────────────────────
+
+// Trois politiques types (A-11), versionnées (§5.3)
+model CancellationPolicy {
+  id       String  @id @default(uuid(7)) @db.Uuid
+  key      String  @unique // flexible | moderate | strict
+  name     String
+  isActive Boolean @default(true)
+
+  listings                     Listing[]
+  cancellationPolicyVersions   CancellationPolicyVersion[]
+  categoryCancellationPolicies CategoryCancellationPolicy[]
+
+  @@map("cancellation_policies")
+}
+
+model CancellationPolicyVersion {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  policyId      String   @db.Uuid
+  version       Int
+  rules         Json // paliers : délai avant début → % remboursé, frais
+  effectiveFrom DateTime @db.Timestamptz(3)
+  createdById   String   @db.Uuid
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  policy    CancellationPolicy @relation(fields: [policyId], references: [id])
+  createdBy User               @relation(fields: [createdById], references: [id])
+
+  bookings      Booking[]
+  cancellations Cancellation[]
+
+  @@unique([policyId, version])
+  @@map("cancellation_policy_versions")
+}
+
+model CategoryCancellationPolicy {
+  categoryId String @db.Uuid
+  policyId   String @db.Uuid
+
+  category Category           @relation(fields: [categoryId], references: [id])
+  policy   CancellationPolicy @relation(fields: [policyId], references: [id])
+
+  @@id([categoryId, policyId])
+  @@map("category_cancellation_policies")
+}
+
+// ─────────────────────────────── Réservations ───────────────────────────────
+
+// §5.2 + EXPIRED (A-10). REFUNDED est suivi par refunds.status, pas par la réservation.
+enum BookingStatus {
+  DRAFT
+  PENDING_OWNER
+  ACCEPTED
+  AWAITING_PAYMENT
+  CONFIRMED
+  ACTIVE
+  OVERDUE
+  COMPLETED
+  CANCELLED
+  REJECTED
+  EXPIRED
+  DISPUTED
+}
+
+enum PaymentMethod {
+  PLATFORM
+  DIRECT
+}
+
+// Une réservation = un propriétaire, 1..n annonces de ce propriétaire (A-04)
+model Booking {
+  id                          String        @id @default(uuid(7)) @db.Uuid
+  reference                   String        @unique // code court aléatoire affiché aux utilisateurs
+  renterUserId                String        @db.Uuid
+  ownerUserId                 String        @db.Uuid
+  organizationId              String?       @db.Uuid
+  status                      BookingStatus @default(DRAFT)
+  mode                        BookingMode
+  paymentMethod               PaymentMethod
+  countryCode                 String        @db.Char(2)
+  currency                    String        @db.Char(3)
+  startsAt                    DateTime      @db.Timestamptz(3)
+  endsAt                      DateTime      @db.Timestamptz(3)
+  subtotalAmount              BigInt
+  deliveryAmount              BigInt        @default(0)
+  feesAmount                  BigInt        @default(0) // nettoyage et frais détaillés
+  renterServiceFeeAmount      BigInt        @default(0) // A-15
+  taxAmount                   BigInt        @default(0) // A-18
+  totalAmount                 BigInt // hors caution
+  depositAmount               BigInt        @default(0) // jamais dans le chiffre d'affaires (§4.4)
+  priceBreakdown              Json // instantané du calcul serveur présenté au locataire
+  cancellationPolicyVersionId String?       @db.Uuid
+  holdExpiresAt               DateTime?     @db.Timestamptz(3)
+  acceptDeadline              DateTime?     @db.Timestamptz(3)
+  paymentDeadline             DateTime?     @db.Timestamptz(3)
+  confirmedAt                 DateTime?     @db.Timestamptz(3)
+  startedAt                   DateTime?     @db.Timestamptz(3)
+  returnedAt                  DateTime?     @db.Timestamptz(3)
+  completedAt                 DateTime?     @db.Timestamptz(3)
+  cancelledAt                 DateTime?     @db.Timestamptz(3)
+  version                     Int           @default(0) // verrouillage optimiste des transitions
+  createdAt                   DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt                   DateTime      @updatedAt @db.Timestamptz(3)
+
+  renter                    User                       @relation("BookingsAsRenter", fields: [renterUserId], references: [id])
+  owner                     User                       @relation("BookingsAsOwner", fields: [ownerUserId], references: [id])
+  organization              Organization?              @relation(fields: [organizationId], references: [id])
+  country                   Country                    @relation(fields: [countryCode], references: [code])
+  currencyRef               Currency                   @relation(fields: [currency], references: [code])
+  cancellationPolicyVersion CancellationPolicyVersion? @relation(fields: [cancellationPolicyVersionId], references: [id])
+
+  bookingItems        BookingItem[]
+  bookingEvents       BookingEvent[]
+  bookingExtensions   BookingExtension[]
+  cancellation        Cancellation?
+  paymentTransactions PaymentTransaction[]
+  refunds             Refund[]
+  commissions         Commission[]
+  ledgerEntries       LedgerEntry[]
+  deposit             Deposit?
+  contract            Contract?
+  handovers           Handover[]
+  deliveries          Delivery[]
+  conversations       Conversation[]
+  reviews             Review[]
+  disputes            Dispute[]
+
+  @@index([renterUserId, status])
+  @@index([ownerUserId, status])
+  @@index([organizationId, status])
+  @@index([status, startsAt])
+  @@map("bookings")
+}
+
+model BookingItem {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  bookingId       String    @db.Uuid
+  listingId       String    @db.Uuid
+  quantity        Int       @default(1)
+  unitPriceAmount BigInt
+  priceUnit       PriceUnit
+  lineAmount      BigInt
+  depositAmount   BigInt    @default(0)
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+  listing Listing @relation(fields: [listingId], references: [id])
+
+  assetOccupancies AssetOccupancy[]
+
+  @@index([bookingId])
+  @@index([listingId])
+  @@map("booking_items")
+}
+
+enum ActorType {
+  USER
+  ADMIN
+  SYSTEM
+  PROVIDER
+}
+
+// Journal des transitions (§12.3) : une ligne par changement de statut
+model BookingEvent {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  bookingId   String         @db.Uuid
+  fromStatus  BookingStatus?
+  toStatus    BookingStatus
+  actorType   ActorType
+  actorUserId String?        @db.Uuid
+  reason      String?
+  metadata    Json?
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+  actor   User?   @relation(fields: [actorUserId], references: [id])
+
+  @@index([bookingId, createdAt])
+  @@map("booking_events")
+}
+
+enum ExtensionStatus {
+  REQUESTED
+  ACCEPTED
+  REJECTED
+  PAID
+  CANCELLED
+}
+
+model BookingExtension {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  bookingId     String          @db.Uuid
+  newEndsAt     DateTime        @db.Timestamptz(3)
+  extraAmount   BigInt
+  status        ExtensionStatus @default(REQUESTED)
+  requestedById String          @db.Uuid
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+  decidedAt     DateTime?       @db.Timestamptz(3)
+
+  booking     Booking @relation(fields: [bookingId], references: [id])
+  requestedBy User    @relation(fields: [requestedById], references: [id])
+
+  paymentTransactions PaymentTransaction[]
+
+  @@index([bookingId])
+  @@map("booking_extensions")
+}
+
+enum CancelledBy {
+  RENTER
+  OWNER
+  ADMIN
+  SYSTEM
+}
+
+enum CancellationReason {
+  RENTER_REQUEST
+  OWNER_REQUEST
+  NON_PAYMENT
+  UNAVAILABLE
+  INCIDENT
+  FRAUD
+  OTHER
+}
+
+model Cancellation {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  bookingId       String             @unique @db.Uuid
+  cancelledBy     CancelledBy
+  actorUserId     String?            @db.Uuid
+  reason          CancellationReason
+  details         String?
+  policyVersionId String?            @db.Uuid
+  refundAmount    BigInt             @default(0)
+  feeAmount       BigInt             @default(0)
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+
+  booking       Booking                    @relation(fields: [bookingId], references: [id])
+  actor         User?                      @relation(fields: [actorUserId], references: [id])
+  policyVersion CancellationPolicyVersion? @relation(fields: [policyVersionId], references: [id])
+
+  @@map("cancellations")
+}
+
+// ─────────────────────────────── Paiements ───────────────────────────────
+
+enum ProviderKind {
+  MOBILE_MONEY
+  CARD
+  AGGREGATOR
+}
+
+enum ProviderEnvironment {
+  SANDBOX
+  LIVE
+}
+
+// Aucun secret ici : clés dans le gestionnaire de secrets de l'environnement (§14.1)
+model PaymentProvider {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  key         String              @unique // ex. orange-money-bf
+  name        String
+  kind        ProviderKind
+  countryCode String              @db.Char(2)
+  environment ProviderEnvironment
+  isActive    Boolean             @default(false)
+  settings    Json?
+
+  country Country @relation(fields: [countryCode], references: [code])
+
+  paymentTransactions   PaymentTransaction[]
+  paymentWebhooks       PaymentWebhook[]
+  reconciliationRecords ReconciliationRecord[]
+
+  @@map("payment_providers")
+}
+
+enum PaymentPurpose {
+  BOOKING
+  DEPOSIT
+  EXTENSION
+  SUBSCRIPTION
+  SPONSORING
+  PENALTY
+}
+
+enum PaymentStatus {
+  INITIATED
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+model PaymentTransaction {
+  id                String         @id @default(uuid(7)) @db.Uuid
+  purpose           PaymentPurpose
+  method            PaymentMethod
+  status            PaymentStatus  @default(INITIATED)
+  amount            BigInt
+  currency          String         @db.Char(3)
+  bookingId         String?        @db.Uuid
+  extensionId       String?        @db.Uuid
+  invoiceId         String?        @db.Uuid
+  payerUserId       String         @db.Uuid
+  providerId        String?        @db.Uuid // null pour paiement direct
+  providerReference String?
+  idempotencyKey    String         @unique
+  // Paiement direct (§6.1) : preuve + confirmation par l'autre partie
+  proofMediaId      String?        @db.Uuid
+  confirmedById     String?        @db.Uuid
+  verifiedAt        DateTime?      @db.Timestamptz(3) // vérification serveur, jamais navigateur (§6.3)
+  failureCode       String?
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @db.Timestamptz(3)
+
+  booking     Booking?          @relation(fields: [bookingId], references: [id])
+  extension   BookingExtension? @relation(fields: [extensionId], references: [id])
+  invoice     Invoice?          @relation(fields: [invoiceId], references: [id])
+  payer       User              @relation("PaymentsPaid", fields: [payerUserId], references: [id])
+  provider    PaymentProvider?  @relation(fields: [providerId], references: [id])
+  proof       MediaFile?        @relation(fields: [proofMediaId], references: [id])
+  confirmedBy User?             @relation("PaymentsConfirmed", fields: [confirmedById], references: [id])
+  currencyRef Currency          @relation(fields: [currency], references: [code])
+
+  paymentAttempts       PaymentAttempt[]
+  paymentWebhooks       PaymentWebhook[]
+  refunds               Refund[]
+  ledgerEntries         LedgerEntry[]
+  deposits              Deposit[]
+  reconciliationRecords ReconciliationRecord[]
+
+  @@unique([providerId, providerReference])
+  @@index([bookingId])
+  @@index([status, createdAt])
+  @@map("payment_transactions")
+}
+
+model PaymentAttempt {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  transactionId   String   @db.Uuid
+  operation       String // initialize | verify | refund | status
+  requestPayload  Json? // expurgé de toute donnée de carte
+  responsePayload Json?
+  httpStatus      Int?
+  errorCode       String?
+  durationMs      Int?
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  transaction PaymentTransaction @relation(fields: [transactionId], references: [id])
+
+  @@index([transactionId])
+  @@map("payment_attempts")
+}
+
+model PaymentWebhook {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  providerId      String    @db.Uuid
+  eventId         String // identifiant fourni par le prestataire : anti-rejeu
+  signatureValid  Boolean
+  payload         Json
+  receivedAt      DateTime  @default(now()) @db.Timestamptz(3)
+  processedAt     DateTime? @db.Timestamptz(3)
+  processingError String?
+  transactionId   String?   @db.Uuid
+
+  provider    PaymentProvider     @relation(fields: [providerId], references: [id])
+  transaction PaymentTransaction? @relation(fields: [transactionId], references: [id])
+
+  @@unique([providerId, eventId])
+  @@index([processedAt])
+  @@map("payment_webhooks")
+}
+
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  REJECTED
+}
+
+model Refund {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  transactionId     String       @db.Uuid
+  bookingId         String?      @db.Uuid
+  amount            BigInt
+  currency          String       @db.Char(3)
+  status            RefundStatus @default(REQUESTED)
+  reason            String
+  providerReference String?
+  idempotencyKey    String       @unique
+  requestedById     String       @db.Uuid
+  approvedById      String?      @db.Uuid
+  createdAt         DateTime     @default(now()) @db.Timestamptz(3)
+  completedAt       DateTime?    @db.Timestamptz(3)
+
+  transaction PaymentTransaction @relation(fields: [transactionId], references: [id])
+  booking     Booking?           @relation(fields: [bookingId], references: [id])
+  requestedBy User               @relation("RefundsRequested", fields: [requestedById], references: [id])
+  approvedBy  User?              @relation("RefundsApproved", fields: [approvedById], references: [id])
+
+  ledgerEntries LedgerEntry[]
+
+  @@index([transactionId])
+  @@map("refunds")
+}
+
+// ─────────────────────────────── Commissions ───────────────────────────────
+
+enum OwnerType {
+  ANY
+  INDIVIDUAL
+  PROFESSIONAL
+}
+
+enum FeePayer {
+  RENTER
+  OWNER
+}
+
+// Règle versionnée (§6.4) : une modification crée une nouvelle ligne, jamais une mise à jour
+model CommissionRule {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  countryCode   String    @db.Char(2)
+  categoryId    String?   @db.Uuid // null = règle par défaut du pays ; sous-catégorie = categoryId enfant
+  ownerType     OwnerType @default(ANY)
+  payer         FeePayer
+  rateBps       Int? // 1000 = 10 %
+  fixedAmount   BigInt?
+  minAmount     BigInt?
+  maxAmount     BigInt?
+  currency      String    @db.Char(3)
+  priority      Int       @default(0) // exceptions : priorité plus haute
+  effectiveFrom DateTime  @db.Timestamptz(3)
+  effectiveTo   DateTime? @db.Timestamptz(3)
+  supersedesId  String?   @db.Uuid
+  createdById   String    @db.Uuid
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+
+  country    Country         @relation(fields: [countryCode], references: [code])
+  category   Category?       @relation(fields: [categoryId], references: [id])
+  supersedes CommissionRule? @relation("CommissionRuleHistory", fields: [supersedesId], references: [id])
+  createdBy  User            @relation(fields: [createdById], references: [id])
+
+  supersededBy CommissionRule[] @relation("CommissionRuleHistory")
+  commissions  Commission[]
+
+  @@index([countryCode, categoryId, effectiveFrom])
+  @@map("commission_rules")
+}
+
+// Instantané de la règle appliquée à la confirmation (REC-010)
+model Commission {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  bookingId  String   @db.Uuid
+  ruleId     String   @db.Uuid
+  payer      FeePayer
+  baseAmount BigInt
+  amount     BigInt
+  currency   String   @db.Char(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  booking Booking        @relation(fields: [bookingId], references: [id])
+  rule    CommissionRule @relation(fields: [ruleId], references: [id])
+
+  @@unique([bookingId, payer])
+  @@map("commissions")
+}
+
+// ─────────────────────────────── Grand livre (§6.5) ───────────────────────────────
+
+enum LedgerAccountType {
+  ASSET
+  LIABILITY
+  REVENUE
+  EXPENSE
+  EQUITY
+}
+
+model LedgerAccount {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  code           String            @unique // ex. owner:<uuid>:payable:XOF, platform:commission:XOF
+  name           String
+  type           LedgerAccountType
+  currency       String            @db.Char(3)
+  ownerUserId    String?           @db.Uuid
+  organizationId String?           @db.Uuid
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+
+  currencyRef  Currency      @relation(fields: [currency], references: [code])
+  ownerUser    User?         @relation(fields: [ownerUserId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
+
+  ledgerDebits  LedgerEntry[] @relation("LedgerDebits")
+  ledgerCredits LedgerEntry[] @relation("LedgerCredits")
+
+  @@map("ledger_accounts")
+}
+
+enum LedgerOrigin {
+  PAYMENT
+  COMMISSION
+  REFUND
+  DEPOSIT
+  PAYOUT
+  ADJUSTMENT
+  REVERSAL
+}
+
+// Une écriture = un débit et un crédit du même montant : l'équilibre est garanti par
+// construction. Immuable (trigger 0002) ; une correction passe par une contre-écriture.
+model LedgerEntry {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  journalRef      String // regroupe les écritures d'une même opération métier
+  debitAccountId  String       @db.Uuid
+  creditAccountId String       @db.Uuid
+  amount          BigInt // > 0 (CHECK)
+  currency        String       @db.Char(3)
+  origin          LedgerOrigin
+  bookingId       String?      @db.Uuid
+  transactionId   String?      @db.Uuid
+  refundId        String?      @db.Uuid
+  payoutId        String?      @db.Uuid
+  reversesEntryId String?      @unique @db.Uuid
+  description     String?
+  occurredAt      DateTime     @db.Timestamptz(3)
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+
+  debitAccount  LedgerAccount       @relation("LedgerDebits", fields: [debitAccountId], references: [id])
+  creditAccount LedgerAccount       @relation("LedgerCredits", fields: [creditAccountId], references: [id])
+  booking       Booking?            @relation(fields: [bookingId], references: [id])
+  transaction   PaymentTransaction? @relation(fields: [transactionId], references: [id])
+  refund        Refund?             @relation(fields: [refundId], references: [id])
+  payout        Payout?             @relation(fields: [payoutId], references: [id])
+  reverses      LedgerEntry?        @relation("LedgerReversal", fields: [reversesEntryId], references: [id])
+
+  reversedBy LedgerEntry? @relation("LedgerReversal")
+
+  @@index([journalRef])
+  @@index([debitAccountId, occurredAt])
+  @@index([creditAccountId, occurredAt])
+  @@index([bookingId])
+  @@map("ledger_entries")
+}
+
+// ─────────────────────────────── Cautions et versements ───────────────────────────────
+
+enum DepositMechanism {
+  DECLARED_OFFLINE // V1 par défaut (A-14)
+  PROVIDER_HOLD
+  PROVIDER_ESCROW
+}
+
+enum DepositStatus {
+  DECLARED
+  HELD
+  RELEASED
+  PARTIALLY_RETAINED
+  RETAINED
+  DISPUTED
+}
+
+model Deposit {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  bookingId      String           @unique @db.Uuid
+  mechanism      DepositMechanism
+  status         DepositStatus    @default(DECLARED)
+  amount         BigInt
+  retainedAmount BigInt           @default(0)
+  currency       String           @db.Char(3)
+  transactionId  String?          @db.Uuid
+  decisionReason String?
+  decidedById    String?          @db.Uuid
+  settledAt      DateTime?        @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+
+  booking     Booking             @relation(fields: [bookingId], references: [id])
+  transaction PaymentTransaction? @relation(fields: [transactionId], references: [id])
+  decidedBy   User?               @relation(fields: [decidedById], references: [id])
+
+  @@map("deposits")
+}
+
+enum PayoutAccountKind {
+  MOBILE_MONEY
+  BANK
+}
+
+model PayoutAccount {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  userId           String?           @db.Uuid
+  organizationId   String?           @db.Uuid
+  kind             PayoutAccountKind
+  providerKey      String
+  holderName       String
+  maskedNumber     String // ex. +226 •• •• 12 34
+  providerTokenRef String? // jeton du prestataire, jamais le numéro complet de compte bancaire
+  isDefault        Boolean           @default(false)
+  verifiedAt       DateTime?         @db.Timestamptz(3)
+  createdAt        DateTime          @default(now()) @db.Timestamptz(3)
+  deletedAt        DateTime?         @db.Timestamptz(3)
+
+  user         User?         @relation(fields: [userId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
+
+  payouts Payout[]
+
+  @@map("payout_accounts")
+}
+
+enum PayoutStatus {
+  REQUESTED
+  APPROVED
+  PROCESSING
+  PAID
+  FAILED
+  CANCELLED
+}
+
+model Payout {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  payoutAccountId   String       @db.Uuid
+  amount            BigInt
+  currency          String       @db.Char(3)
+  status            PayoutStatus @default(REQUESTED)
+  providerReference String?
+  idempotencyKey    String       @unique
+  requestedById     String       @db.Uuid
+  approvedById      String?      @db.Uuid
+  failureCode       String?
+  requestedAt       DateTime     @default(now()) @db.Timestamptz(3)
+  paidAt            DateTime?    @db.Timestamptz(3)
+
+  payoutAccount PayoutAccount @relation(fields: [payoutAccountId], references: [id])
+  requestedBy   User          @relation("PayoutsRequested", fields: [requestedById], references: [id])
+  approvedBy    User?         @relation("PayoutsApproved", fields: [approvedById], references: [id])
+
+  ledgerEntries LedgerEntry[]
+
+  @@index([status, requestedAt])
+  @@map("payouts")
+}
+
+enum ReconciliationStatus {
+  MATCHED
+  MISSING_INTERNAL
+  MISSING_PROVIDER
+  AMOUNT_MISMATCH
+  RESOLVED
+}
+
+model ReconciliationRecord {
+  id                String               @id @default(uuid(7)) @db.Uuid
+  providerId        String               @db.Uuid
+  periodStart       DateTime             @db.Timestamptz(3)
+  periodEnd         DateTime             @db.Timestamptz(3)
+  providerReference String?
+  transactionId     String?              @db.Uuid
+  providerAmount    BigInt?
+  internalAmount    BigInt?
+  currency          String               @db.Char(3)
+  status            ReconciliationStatus
+  notes             String?
+  resolvedById      String?              @db.Uuid
+  createdAt         DateTime             @default(now()) @db.Timestamptz(3)
+
+  provider    PaymentProvider     @relation(fields: [providerId], references: [id])
+  transaction PaymentTransaction? @relation(fields: [transactionId], references: [id])
+  resolvedBy  User?               @relation(fields: [resolvedById], references: [id])
+
+  @@index([status])
+  @@map("reconciliation_records")
+}
+
+// ─────────────────────────────── Contrats, remise, livraison ───────────────────────────────
+
+// Modèles validés juridiquement (§7.1)
+model ContractTemplate {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  key        String
+  categoryId String?   @db.Uuid
+  locale     String    @default("fr")
+  version    Int
+  body       String // gabarit avec variables
+  approvedAt DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  category Category? @relation(fields: [categoryId], references: [id])
+
+  contractVersions ContractVersion[]
+
+  @@unique([key, locale, version])
+  @@map("contract_templates")
+}
+
+model Contract {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  bookingId String   @unique @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+
+  contractVersions ContractVersion[]
+
+  @@map("contracts")
+}
+
+model ContractVersion {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  contractId String   @db.Uuid
+  version    Int
+  templateId String   @db.Uuid
+  mediaId    String   @db.Uuid // PDF figé
+  sha256     String   @db.Char(64) // empreinte (A-22)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  contract Contract         @relation(fields: [contractId], references: [id])
+  template ContractTemplate @relation(fields: [templateId], references: [id])
+  media    MediaFile        @relation(fields: [mediaId], references: [id])
+
+  contractSignatures ContractSignature[]
+
+  @@unique([contractId, version])
+  @@map("contract_versions")
+}
+
+enum SignatoryRole {
+  RENTER
+  OWNER
+}
+
+// Acceptation horodatée + OTP (A-22)
+model ContractSignature {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  contractVersionId String        @db.Uuid
+  userId            String        @db.Uuid
+  role              SignatoryRole
+  method            String        @default("click_otp")
+  otpVerifiedAt     DateTime      @db.Timestamptz(3)
+  ip                String?
+  userAgent         String?
+  signedAt          DateTime      @default(now()) @db.Timestamptz(3)
+
+  contractVersion ContractVersion @relation(fields: [contractVersionId], references: [id])
+  user            User            @relation(fields: [userId], references: [id])
+
+  @@unique([contractVersionId, userId])
+  @@map("contract_signatures")
+}
+
+enum HandoverKind {
+  CHECKOUT // remise
+  RETURN // restitution
+}
+
+model Handover {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  bookingId         String       @db.Uuid
+  kind              HandoverKind
+  occurredAt        DateTime     @db.Timestamptz(3)
+  place             String?
+  presentPersons    String?
+  conditionReport   Json // état par unité / élément
+  damagesDeclared   String?
+  comments          String?
+  recordedById      String       @db.Uuid
+  renterValidatedAt DateTime?    @db.Timestamptz(3)
+  ownerValidatedAt  DateTime?    @db.Timestamptz(3)
+  createdAt         DateTime     @default(now()) @db.Timestamptz(3)
+
+  booking    Booking @relation(fields: [bookingId], references: [id])
+  recordedBy User    @relation(fields: [recordedById], references: [id])
+
+  handoverMedia HandoverMedia[]
+
+  @@unique([bookingId, kind])
+  @@map("handovers")
+}
+
+model HandoverMedia {
+  handoverId String    @db.Uuid
+  mediaId    String    @db.Uuid
+  caption    String?
+  takenAt    DateTime? @db.Timestamptz(3)
+
+  handover Handover  @relation(fields: [handoverId], references: [id])
+  media    MediaFile @relation(fields: [mediaId], references: [id])
+
+  @@id([handoverId, mediaId])
+  @@map("handover_media")
+}
+
+enum DeliveryMode {
+  PICKUP
+  OWNER
+  PARTNER
+}
+
+enum DeliveryStatus {
+  PLANNED
+  IN_TRANSIT
+  DELIVERED
+  RECEIVED
+  FAILED
+  CANCELLED
+}
+
+model DeliveryZone {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  ownerUserId    String? @db.Uuid
+  organizationId String? @db.Uuid
+  name           String
+  city           String
+  feeAmount      BigInt
+  currency       String  @db.Char(3)
+  leadTimeHours  Int     @default(24)
+  isActive       Boolean @default(true)
+
+  owner        User?         @relation(fields: [ownerUserId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
+
+  deliveries Delivery[]
+
+  @@map("delivery_zones")
+}
+
+// Livraison optionnelle, trois modes (§7.3) ; partenaire = organisation avec rôle (A-25)
+model Delivery {
+  id                  String         @id @default(uuid(7)) @db.Uuid
+  bookingId           String         @db.Uuid
+  direction           String         @default("outbound") // outbound | return
+  mode                DeliveryMode
+  partnerOrgId        String?        @db.Uuid
+  zoneId              String?        @db.Uuid
+  address             String?
+  feeAmount           BigInt         @default(0)
+  currency            String         @db.Char(3)
+  status              DeliveryStatus @default(PLANNED)
+  scheduledAt         DateTime?      @db.Timestamptz(3)
+  deliveredAt         DateTime?      @db.Timestamptz(3)
+  proofMediaId        String?        @db.Uuid
+  receivedConfirmedAt DateTime?      @db.Timestamptz(3)
+
+  booking    Booking       @relation(fields: [bookingId], references: [id])
+  partnerOrg Organization? @relation(fields: [partnerOrgId], references: [id])
+  zone       DeliveryZone? @relation(fields: [zoneId], references: [id])
+  proof      MediaFile?    @relation(fields: [proofMediaId], references: [id])
+
+  @@unique([bookingId, direction])
+  @@map("deliveries")
+}
+
+// ─────────────────────────────── Communication ───────────────────────────────
+
+model Conversation {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  listingId     String?   @db.Uuid
+  bookingId     String?   @db.Uuid
+  lastMessageAt DateTime? @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+
+  listing Listing? @relation(fields: [listingId], references: [id])
+  booking Booking? @relation(fields: [bookingId], references: [id])
+
+  conversationMembers ConversationMember[]
+  messages            Message[]
+
+  @@map("conversations")
+}
+
+model ConversationMember {
+  conversationId String    @db.Uuid
+  userId         String    @db.Uuid
+  lastReadAt     DateTime? @db.Timestamptz(3)
+  mutedAt        DateTime? @db.Timestamptz(3)
+  blockedAt      DateTime? @db.Timestamptz(3)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+
+  @@id([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_members")
+}
+
+enum MessageModeration {
+  VISIBLE
+  CONTACT_MASKED // coordonnées masquées avant confirmation (A-23)
+  HIDDEN
+}
+
+model Message {
+  id             String            @id @default(uuid(7)) @db.Uuid
+  conversationId String            @db.Uuid
+  senderUserId   String            @db.Uuid
+  body           String
+  moderation     MessageModeration @default(VISIBLE)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  deletedAt      DateTime?         @db.Timestamptz(3)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id])
+  sender       User         @relation(fields: [senderUserId], references: [id])
+
+  messageAttachments MessageAttachment[]
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+model MessageAttachment {
+  messageId String @db.Uuid
+  mediaId   String @db.Uuid
+
+  message Message   @relation(fields: [messageId], references: [id])
+  media   MediaFile @relation(fields: [mediaId], references: [id])
+
+  @@id([messageId, mediaId])
+  @@map("message_attachments")
+}
+
+enum NotificationChannel {
+  IN_APP
+  PUSH
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  FAILED
+  READ
+}
+
+model Notification {
+  id            String              @id @default(uuid(7)) @db.Uuid
+  userId        String              @db.Uuid
+  type          String // booking.confirmed, payment.failed…
+  channel       NotificationChannel
+  status        NotificationStatus  @default(QUEUED)
+  payload       Json
+  sourceEventId String?             @db.Uuid // outbox_events.id : déduplication
+  providerRef   String?
+  sentAt        DateTime?           @db.Timestamptz(3)
+  readAt        DateTime?           @db.Timestamptz(3)
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([sourceEventId, userId, channel])
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  userId  String              @db.Uuid
+  type    String
+  channel NotificationChannel
+  enabled Boolean
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@id([userId, type, channel])
+  @@map("notification_preferences")
+}
+
+// ─────────────────────────────── Confiance ───────────────────────────────
+
+enum ReviewDirection {
+  RENTER_TO_OWNER
+  OWNER_TO_RENTER
+}
+
+enum ReviewStatus {
+  PENDING_PUBLICATION // double aveugle (A-24)
+  PUBLISHED
+  HIDDEN
+}
+
+// Uniquement sur une réservation COMPLETED (vérifié par le service + REC-017)
+model Review {
+  id            String          @id @default(uuid(7)) @db.Uuid
+  bookingId     String          @db.Uuid
+  authorUserId  String          @db.Uuid
+  subjectUserId String          @db.Uuid
+  listingId     String?         @db.Uuid
+  direction     ReviewDirection
+  rating        Int // 1..5 (CHECK)
+  comment       String?
+  status        ReviewStatus    @default(PENDING_PUBLICATION)
+  publishedAt   DateTime?       @db.Timestamptz(3)
+  createdAt     DateTime        @default(now()) @db.Timestamptz(3)
+
+  booking Booking  @relation(fields: [bookingId], references: [id])
+  author  User     @relation("ReviewsWritten", fields: [authorUserId], references: [id])
+  subject User     @relation("ReviewsReceived", fields: [subjectUserId], references: [id])
+  listing Listing? @relation(fields: [listingId], references: [id])
+
+  @@unique([bookingId, direction])
+  @@index([subjectUserId, status])
+  @@index([listingId, status])
+  @@map("reviews")
+}
+
+enum ReportTarget {
+  LISTING
+  USER
+  MESSAGE
+  REVIEW
+}
+
+enum ReportStatus {
+  OPEN
+  IN_REVIEW
+  ACTIONED
+  DISMISSED
+}
+
+model Report {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  reporterUserId String       @db.Uuid
+  targetType     ReportTarget
+  targetId       String       @db.Uuid
+  reason         String
+  details        String?
+  status         ReportStatus @default(OPEN)
+  handledById    String?      @db.Uuid
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  handledAt      DateTime?    @db.Timestamptz(3)
+
+  reporter  User  @relation("ReportsFiled", fields: [reporterUserId], references: [id])
+  handledBy User? @relation("ReportsHandled", fields: [handledById], references: [id])
+
+  moderationActions ModerationAction[]
+
+  @@index([status, createdAt])
+  @@index([targetType, targetId])
+  @@map("reports")
+}
+
+enum DisputeStatus {
+  OPEN
+  AWAITING_INFO
+  IN_REVIEW
+  DECIDED
+  CLOSED
+}
+
+enum DisputeOutcome {
+  IN_FAVOR_OF_RENTER
+  IN_FAVOR_OF_OWNER
+  SPLIT
+  NO_ACTION
+}
+
+model Dispute {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  bookingId       String          @db.Uuid
+  openedById      String          @db.Uuid
+  type            String // damage, non_return, not_as_described, payment…
+  description     String
+  status          DisputeStatus   @default(OPEN)
+  assignedAgentId String?         @db.Uuid
+  outcome         DisputeOutcome?
+  decisionText    String? // décision motivée (§8.4)
+  decidedAt       DateTime?       @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @db.Timestamptz(3)
+
+  booking       Booking @relation(fields: [bookingId], references: [id])
+  openedBy      User    @relation("DisputesOpened", fields: [openedById], references: [id])
+  assignedAgent User?   @relation("DisputesAssigned", fields: [assignedAgentId], references: [id])
+
+  disputeEvidence DisputeEvidence[]
+  disputeMessages DisputeMessage[]
+
+  @@index([status, createdAt])
+  @@index([bookingId])
+  @@map("disputes")
+}
+
+// Preuves originales immuables (trigger 0002)
+model DisputeEvidence {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  disputeId     String   @db.Uuid
+  submittedById String   @db.Uuid
+  mediaId       String?  @db.Uuid
+  description   String?
+  sha256        String?  @db.Char(64)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  dispute     Dispute    @relation(fields: [disputeId], references: [id])
+  submittedBy User       @relation(fields: [submittedById], references: [id])
+  media       MediaFile? @relation(fields: [mediaId], references: [id])
+
+  @@index([disputeId])
+  @@map("dispute_evidence")
+}
+
+model DisputeMessage {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  disputeId    String   @db.Uuid
+  authorUserId String   @db.Uuid
+  body         String
+  isInternal   Boolean  @default(false) // note visible des seuls agents
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  dispute Dispute @relation(fields: [disputeId], references: [id])
+  author  User    @relation(fields: [authorUserId], references: [id])
+
+  @@index([disputeId, createdAt])
+  @@map("dispute_messages")
+}
+
+enum ModerationActionKind {
+  APPROVE
+  REFUSE
+  SUSPEND
+  HIDE
+  RESTORE
+  WARN
+}
+
+model ModerationAction {
+  id          String               @id @default(uuid(7)) @db.Uuid
+  moderatorId String               @db.Uuid
+  targetType  ReportTarget
+  targetId    String               @db.Uuid
+  action      ModerationActionKind
+  reason      String
+  reportId    String?              @db.Uuid
+  createdAt   DateTime             @default(now()) @db.Timestamptz(3)
+
+  moderator User    @relation(fields: [moderatorId], references: [id])
+  report    Report? @relation(fields: [reportId], references: [id])
+
+  @@index([targetType, targetId])
+  @@map("moderation_actions")
+}
+
+// ─────────────────────────────── Commercial ───────────────────────────────
+
+enum BillingPeriod {
+  MONTH
+  QUARTER
+  YEAR
+}
+
+model SubscriptionPlan {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  key         String        @unique
+  name        String
+  countryCode String        @db.Char(2)
+  priceAmount BigInt
+  currency    String        @db.Char(3)
+  period      BillingPeriod
+  limits      Json // annonces max, collaborateurs, agences…
+  isActive    Boolean       @default(true)
+
+  country Country @relation(fields: [countryCode], references: [code])
+
+  subscriptions Subscription[]
+
+  @@map("subscription_plans")
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+
+// Prépaiement par période (A-20)
+model Subscription {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  organizationId     String             @db.Uuid
+  planId             String             @db.Uuid
+  status             SubscriptionStatus @default(ACTIVE)
+  currentPeriodStart DateTime           @db.Timestamptz(3)
+  currentPeriodEnd   DateTime           @db.Timestamptz(3)
+  cancelAtPeriodEnd  Boolean            @default(false)
+  createdAt          DateTime           @default(now()) @db.Timestamptz(3)
+
+  organization Organization     @relation(fields: [organizationId], references: [id])
+  plan         SubscriptionPlan @relation(fields: [planId], references: [id])
+
+  invoices Invoice[]
+
+  @@index([organizationId, status])
+  @@map("subscriptions")
+}
+
+enum InvoiceKind {
+  SUBSCRIPTION
+  COMMISSION // dont commission des paiements directs (A-16)
+  SPONSORING
+  SERVICE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+  VOID
+}
+
+model Invoice {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  number         String        @unique // numérotation légale continue, attribuée à l'émission
+  kind           InvoiceKind
+  status         InvoiceStatus @default(DRAFT)
+  userId         String?       @db.Uuid
+  organizationId String?       @db.Uuid
+  subscriptionId String?       @db.Uuid
+  amount         BigInt
+  taxAmount      BigInt        @default(0)
+  currency       String        @db.Char(3)
+  lines          Json
+  pdfMediaId     String?       @db.Uuid
+  issuedAt       DateTime?     @db.Timestamptz(3)
+  dueAt          DateTime?     @db.Timestamptz(3)
+  paidAt         DateTime?     @db.Timestamptz(3)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+
+  user         User?         @relation(fields: [userId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id])
+  pdf          MediaFile?    @relation(fields: [pdfMediaId], references: [id])
+
+  paymentTransactions PaymentTransaction[]
+  sponsoredListings   SponsoredListing[]
+
+  @@map("invoices")
+}
+
+enum PromotionKind {
+  PERCENT
+  FIXED
+}
+
+model Promotion {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  code      String?       @unique
+  name      String
+  kind      PromotionKind
+  value     BigInt // bps si PERCENT, montant si FIXED
+  currency  String?       @db.Char(3)
+  scope     Json // catégories, pays, nouveaux utilisateurs…
+  startsAt  DateTime      @db.Timestamptz(3)
+  endsAt    DateTime      @db.Timestamptz(3)
+  maxUses   Int?
+  usedCount Int           @default(0)
+  fundedBy  FeePayer? // qui supporte la remise
+  isActive  Boolean       @default(true)
+
+  @@map("promotions")
+}
+
+// Contenu sponsorisé toujours signalé comme tel (§4.1)
+model SponsoredListing {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  listingId String   @db.Uuid
+  placement String // search_top, home, category
+  startsAt  DateTime @db.Timestamptz(3)
+  endsAt    DateTime @db.Timestamptz(3)
+  invoiceId String?  @db.Uuid
+  isActive  Boolean  @default(true)
+
+  listing Listing  @relation(fields: [listingId], references: [id])
+  invoice Invoice? @relation(fields: [invoiceId], references: [id])
+
+  @@index([placement, startsAt])
+  @@map("sponsored_listings")
+}
+
+// ─────────────────────────────── Administration et infrastructure ───────────────────────────────
+
+// Journal d'administration (§9.4) — immuable
+model AdminAction {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  actorUserId   String   @db.Uuid
+  action        String
+  resourceType  String
+  resourceId    String?
+  justification String?
+  before        Json?
+  after         Json?
+  ip            String?
+  userAgent     String?
+  requestId     String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  actor User @relation(fields: [actorUserId], references: [id])
+
+  @@index([resourceType, resourceId])
+  @@index([actorUserId, createdAt])
+  @@map("admin_actions")
+}
+
+// Journal de sécurité et d'accès (connexions, MFA, accès aux documents sensibles) — immuable
+model AuditLog {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  actorType    ActorType
+  actorUserId  String?   @db.Uuid
+  event        String
+  resourceType String?
+  resourceId   String?
+  metadata     Json?
+  ip           String?
+  requestId    String?
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorUserId], references: [id])
+
+  @@index([event, createdAt])
+  @@index([actorUserId, createdAt])
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  key         String
+  countryCode String?  @db.Char(2) // null = valeur globale
+  value       Json
+  updatedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  country   Country? @relation(fields: [countryCode], references: [code])
+  updatedBy User?    @relation(fields: [updatedById], references: [id])
+
+  @@unique([key, countryCode])
+  @@map("system_settings")
+}
+
+model FeatureFlag {
+  key       String   @id
+  enabled   Boolean  @default(false)
+  rules     Json?
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("feature_flags")
+}
+
+// Outbox transactionnel : écrit dans la même transaction que le changement d'état
+model OutboxEvent {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  aggregateType String
+  aggregateId   String    @db.Uuid
+  type          String // booking.confirmed…
+  payload       Json
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  publishedAt   DateTime? @db.Timestamptz(3)
+  attempts      Int       @default(0)
+  lastError     String?
+
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}
+
+// En-tête Idempotency-Key (§13.1)
+model IdempotencyKey {
+  key            String   @id
+  userId         String?  @db.Uuid
+  scope          String // POST /bookings…
+  requestHash    String   @db.Char(64)
+  responseStatus Int?
+  responseBody   Json?
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt      DateTime @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
