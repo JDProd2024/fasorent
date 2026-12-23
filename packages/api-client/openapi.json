@@ -1023,6 +1023,45 @@
         ]
       }
     },
+    "/api/v1/admin/users/{id}/mfa/reset": {
+      "post": {
+        "operationId": "AdminController_resetMfa",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JustifiedDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Réinitialiser le second facteur (téléphone perdu) : sessions coupées, réenrôlement à la connexion",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/audit-logs": {
       "get": {
         "operationId": "AdminController_auditLogs",

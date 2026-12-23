@@ -7,6 +7,6 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends age ca-certificates awscli \
  && rm -rf /var/lib/apt/lists/*
 COPY infra/backup/backup.sh infra/backup/restore.sh /usr/local/bin/
-RUN useradd --system --uid 10001 backup && mkdir -p /var/backups/fasorent && chown backup /var/backups/fasorent
-USER backup
+RUN useradd --system --uid 10001 fasorent-backup && mkdir -p /var/backups/fasorent && chown fasorent-backup /var/backups/fasorent
+USER fasorent-backup
 ENTRYPOINT ["/usr/local/bin/backup.sh"]
