@@ -10,3 +10,10 @@ coverage
 # Médias du stockage local (développement)
 apps/api/var/
 apps/api/openapi.json
+
+# Clients
+.next/
+.expo/
+next-env.d.ts
+playwright-report/
+test-results/

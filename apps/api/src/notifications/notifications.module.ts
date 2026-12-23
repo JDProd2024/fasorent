@@ -2,7 +2,8 @@ import { Global, Module } from '@nestjs/common';
 import { ENV, Env } from '../config/env';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
-import { CHANNEL_SENDERS, ChannelSender, ConsoleChannelSender } from './senders';
+import { PrismaService } from '../prisma/prisma.service';
+import { CHANNEL_SENDERS, ChannelSender, ConsoleChannelSender, ExpoPushSender } from './senders';
 
 @Global()
 @Module({
@@ -11,10 +12,17 @@ import { CHANNEL_SENDERS, ChannelSender, ConsoleChannelSender } from './senders'
     NotificationsService,
     {
       provide: CHANNEL_SENDERS,
-      inject: [ENV],
-      // Prestataires push (FCM/APNs) et e-mail à brancher (voir docs/prestataires.md).
-      useFactory: (env: Env): ChannelSender[] => [
+      inject: [ENV, PrismaService],
+      // Push : Expo (relais FCM/APNs). E-mail : prestataire à brancher (docs/integrations.md).
+      useFactory: (env: Env, prisma: PrismaService): ChannelSender[] => [
         ...(env.PUSH_PROVIDER === 'console' ? [new ConsoleChannelSender('PUSH')] : []),
+        ...(env.PUSH_PROVIDER === 'expo'
+          ? [
+              new ExpoPushSender(env.EXPO_ACCESS_TOKEN, async (token) => {
+                await prisma.pushDevice.deleteMany({ where: { token } });
+              }),
+            ]
+          : []),
         ...(env.EMAIL_PROVIDER === 'console' ? [new ConsoleChannelSender('EMAIL')] : []),
       ],
     },

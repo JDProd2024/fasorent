@@ -19,6 +19,9 @@ import {
 /** Limites plus strictes sur les routes exposées au bourrage d'identifiants et à l'envoi de SMS. */
 const STRICT = { default: { limit: 10, ttl: 60_000 } };
 const SMS = { default: { limit: 5, ttl: 60_000 } };
+// Renouvellement : appelé à chaque ouverture du site ou de l'appli, souvent derrière un NAT d'opérateur
+// partagé ; le jeton (256 bits, usage unique) ne se devine pas, la limite ne vise que l'abus.
+const REFRESH = { default: { limit: 60, ttl: 60_000 } };
 
 @ApiTags('auth')
 @Controller('auth')
@@ -75,7 +78,7 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle(STRICT)
+  @Throttle(REFRESH)
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Échanger le jeton de rafraîchissement (rotatif, usage unique)' })

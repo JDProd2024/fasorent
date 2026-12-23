@@ -3,3 +3,11 @@ dist
 docs
 **/migrations/**
 *.md
+.next
+.expo
+next-env.d.ts
+playwright-report
+test-results
+apps/*/openapi.json
+packages/api-client/openapi.json
+packages/api-client/src/schema.d.ts

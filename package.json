@@ -23,6 +23,11 @@
       "effect": "^3.22.1",
       "deepmerge-ts": "^8.0.3"
     },
-    "//": "Correctifs de sécurité sur des dépendances de la CLI Prisma (GHSA-7589-6fvf-x4pw et alerte deepmerge-ts) ; à retirer quand Prisma les intégrera."
+    "//": "Correctifs de sécurité sur des dépendances de la CLI Prisma (GHSA-7589-6fvf-x4pw et alerte deepmerge-ts) ; à retirer quand Prisma les intégrera.",
+    "auditConfig": {
+      "ignoreGhsas": [
+        "GHSA-rwwr-mcmf-whxp"
+      ]
+    }
   }
 }

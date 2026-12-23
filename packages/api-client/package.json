@@ -1,0 +1,27 @@
+{
+  "name": "@fasorent/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Client HTTP typé de l'API FasoRent, généré depuis le contrat OpenAPI (web, back-office, mobile)",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "openapi.json"
+  ],
+  "scripts": {
+    "generate": "openapi-typescript openapi.json -o src/schema.d.ts",
+    "build": "tsc -p tsconfig.json && cp src/schema.d.ts dist/schema.d.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@fasorent/types": "workspace:*",
+    "openapi-fetch": "^0.14.0"
+  },
+  "devDependencies": {
+    "@fasorent/config": "workspace:*",
+    "openapi-typescript": "^7.9.1",
+    "typescript": "^5.9.3"
+  }
+}

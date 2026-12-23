@@ -59,7 +59,10 @@ const schema = z
     // Prestataire de paiement (§6.2, A-13). "sandbox" : simulation, développement et recette seulement.
     PAYMENT_PROVIDER: z.enum(['sandbox']).default('sandbox'),
     // Push et e-mail (§8.2) : "console" simule l'envoi (développement, tests) ; "none" coupe le canal.
-    PUSH_PROVIDER: z.enum(['none', 'console']).default('console'),
+    // expo : service push d'Expo, relais vers FCM (Android) et APNs (iOS) ; les clés FCM/APNs sont
+    // déposées dans le compte Expo du commanditaire (docs/integrations.md).
+    PUSH_PROVIDER: z.enum(['none', 'console', 'expo']).default('console'),
+    EXPO_ACCESS_TOKEN: z.string().optional(),
     EMAIL_PROVIDER: z.enum(['none', 'console']).default('console'),
     PAYMENT_SANDBOX_SECRET: z.string().min(16).default('sandbox-webhook-secret-dev'),
   })

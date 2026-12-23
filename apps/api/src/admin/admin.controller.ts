@@ -71,6 +71,21 @@ export class AdminController {
     return this.admin.revokeRole(auth, id, role, dto.justification, requestMeta(req));
   }
 
+  @Post('users/:id/mfa/reset')
+  @RequirePermissions(Permission.ROLES_ASSIGN)
+  @ApiOperation({
+    summary:
+      'Réinitialiser le second facteur (téléphone perdu) : sessions coupées, réenrôlement à la connexion',
+  })
+  resetMfa(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Body() dto: JustifiedDto,
+    @Req() req: AuthedRequest,
+  ) {
+    return this.admin.resetMfa(auth, id, dto.justification, requestMeta(req));
+  }
+
   @Get('audit-logs')
   @RequirePermissions(Permission.AUDIT_READ)
   auditLogs(@Query() q: AuditQuery) {

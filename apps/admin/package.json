@@ -1,0 +1,33 @@
+{
+  "name": "@fasorent/admin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Back-office FasoRent (Next.js), distinct du site public : modération, vérifications, litiges, finances, statistiques, journal",
+  "scripts": {
+    "dev": "next dev -p 3002",
+    "build": "next build",
+    "start": "next start -p 3002",
+    "lint": "eslint src e2e",
+    "typecheck": "tsc --noEmit",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fasorent/api-client": "workspace:*",
+    "@fasorent/types": "workspace:*",
+    "@fasorent/ui": "workspace:*",
+    "next": "^16.0.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@fasorent/config": "workspace:*",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.18.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "eslint": "^9.37.0",
+    "otplib": "^12.0.1",
+    "typescript": "^5.9.3"
+  }
+}

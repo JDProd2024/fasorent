@@ -1,5 +1,6 @@
-# Intégration continue FasoRent (§11, §17) : lint, typage, build, tests sur PostgreSQL + PostGIS,
-# contrôle de dérive du schéma, audit des dépendances, build de l'image de l'API.
+# Intégration continue FasoRent (§11, §15.3, §17) : lint, typage, build, tests sur PostgreSQL + PostGIS,
+# dérive du schéma, contrat client/API, parcours web et back-office (Playwright), bundles mobiles,
+# audit des dépendances, images Docker.
 name: CI
 
 on:
@@ -67,10 +68,99 @@ jobs:
           MFA_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
           NODE_ENV: test
         run: pnpm openapi openapi.json
+      - name: Contrat du client typé à jour (aucune différence après régénération)
+        run: |
+          cp apps/api/openapi.json packages/api-client/openapi.json
+          pnpm --filter @fasorent/api-client generate
+          git diff --exit-code -- packages/api-client/src/schema.d.ts
       - uses: actions/upload-artifact@v4
         with:
           name: openapi
           path: apps/api/openapi.json
+
+  e2e:
+    name: Parcours web et back-office (Playwright)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: fasorent
+          POSTGRES_PASSWORD: fasorent
+          POSTGRES_DB: fasorent_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U fasorent" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      NODE_ENV: development
+      NEXT_TELEMETRY_DISABLED: 1
+      JWT_ACCESS_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
+      OTP_PEPPER: ci-only-pepper-not-used-anywhere-else-0123456789
+      MFA_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      PUBLIC_API_URL: http://localhost:3000
+      CORS_ORIGINS: http://localhost:3001,http://localhost:3002
+      SMS_PROVIDER: console
+      STORAGE_DRIVER: local
+      STORAGE_LOCAL_DIR: var/uploads
+      PAYMENT_PROVIDER: sandbox
+      PAYMENT_SANDBOX_SECRET: sandbox-webhook-secret-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Client Prisma et migrations
+        working-directory: apps/api
+        run: |
+          pnpm db:generate
+          pnpm db:migrate
+      - name: Build
+        run: pnpm turbo run build --filter=@fasorent/api --filter=@fasorent/web --filter=@fasorent/admin
+      - name: Données de démonstration
+        working-directory: apps/api
+        run: pnpm db:demo
+      - name: Navigateur
+        run: pnpm --filter @fasorent/web exec playwright install --with-deps chromium
+      - name: Site (mobile et ordinateur)
+        working-directory: apps/web
+        run: pnpm exec playwright test
+      - name: Back-office
+        working-directory: apps/admin
+        run: pnpm exec playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright
+          path: |
+            apps/web/test-results
+            apps/admin/test-results
+            /tmp/fasorent-api-*.log
+
+  mobile:
+    name: Bundles mobiles (Android, iOS)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@fasorent/api-client
+      - name: Typage et export Expo (Hermes)
+        working-directory: apps/mobile
+        env:
+          EXPO_NO_TELEMETRY: 1
+          CI: 1
+        run: |
+          pnpm typecheck
+          pnpm export
 
   audit:
     name: Audit des dépendances
@@ -87,17 +177,25 @@ jobs:
       - run: pnpm audit --prod --audit-level high
 
   image:
-    name: Image Docker de l'API
+    name: Images Docker
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - { name: api, file: infra/api.Dockerfile, args: '' }
+          - { name: web, file: infra/next.Dockerfile, args: 'APP=web' }
+          - { name: admin, file: infra/next.Dockerfile, args: 'APP=admin' }
+          - { name: backup, file: infra/backup.Dockerfile, args: '' }
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: .
-          file: infra/api.Dockerfile
+          file: ${{ matrix.file }}
+          build-args: ${{ matrix.args }}
           push: false
-          tags: fasorent-api:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags: fasorent-${{ matrix.name }}:ci
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

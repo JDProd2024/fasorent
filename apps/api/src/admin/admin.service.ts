@@ -173,6 +173,34 @@ export class AdminService {
     return this.getUser(userId);
   }
 
+  /** Téléphone d'authentification perdu : secret effacé, sessions révoquées, réenrôlement imposé. */
+  async resetMfa(auth: AuthContext, userId: string, justification: string, meta: RequestMeta) {
+    this.assertNotSelf(auth, userId);
+    const before = await this.getUser(userId);
+    await this.prisma.$transaction(async (tx) => {
+      const u = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { mfaEnabledAt: true } });
+      await tx.user.update({
+        where: { id: userId },
+        data: { mfaSecretEnc: null, mfaEnabledAt: null, mfaLastStep: null },
+      });
+      await this.sessions.revokeAll(userId, 'user_revoked', tx);
+      await this.audit.adminAction(
+        {
+          actorUserId: auth.userId,
+          action: 'user.mfa_reset',
+          resourceType: 'user',
+          resourceId: userId,
+          justification,
+          before: { mfaEnabled: u.mfaEnabledAt !== null },
+          after: { mfaEnabled: false },
+        },
+        meta,
+        tx,
+      );
+    });
+    return before;
+  }
+
   async auditLogs(q: AuditQuery) {
     const rows = await this.prisma.auditLog.findMany({
       where: { actorUserId: q.actorUserId, event: q.event, ...(q.cursor ? { id: { lt: q.cursor } } : {}) },

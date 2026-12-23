@@ -39,8 +39,35 @@ export function buildOpenApi(app: INestApplication): OpenAPIObject {
     .setDescription(
       'API de la place de marché FasoRent (FASORENT-SPEC-001, §13). Erreurs : { error: { code, message, details?, requestId } }.',
     )
-    .setVersion('1.0.0-lot1')
+    .setVersion('1.0.0')
     .addBearerAuth()
     .build();
-  return SwaggerModule.createDocument(app, config);
+  return optionalNamedQueries(SwaggerModule.createDocument(app, config));
+}
+
+/**
+ * Un paramètre `@Query('nom') nom?: T` est publié « requis » par @nestjs/swagger, qui ne voit pas le
+ * « ? ». Seuls ceux-ci le sont vraiment ; les autres filtres nommés sont rendus facultatifs pour que
+ * le client typé (@fasorent/api-client) corresponde au comportement réel. Les DTO de requête ne sont
+ * pas concernés : leur caractère requis vient de leurs décorateurs.
+ */
+const REQUIRED_NAMED_QUERIES = new Set([
+  '/api/v1/listings/{id}/availability from',
+  '/api/v1/listings/{id}/availability to',
+]);
+
+function optionalNamedQueries(doc: OpenAPIObject): OpenAPIObject {
+  for (const [path, ops] of Object.entries(doc.paths))
+    for (const op of Object.values(ops) as {
+      parameters?: { in: string; name: string; required?: boolean; schema?: { type?: string } }[];
+    }[])
+      for (const p of op.parameters ?? [])
+        if (
+          p.in === 'query' &&
+          p.required &&
+          p.schema?.type === 'string' &&
+          !REQUIRED_NAMED_QUERIES.has(`${path} ${p.name}`)
+        )
+          p.required = false;
+  return doc;
 }

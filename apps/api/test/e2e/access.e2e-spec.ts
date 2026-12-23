@@ -7,6 +7,7 @@ import { ROLES } from '@fasorent/types';
 import { authenticator } from 'otplib';
 import {
   API,
+  PASSWORD,
   Ctx,
   TestUser,
   advanceClock,
@@ -167,6 +168,46 @@ describe('rôles de plateforme', () => {
       root = await signUp(ctx, 'Super admin');
       await grantRole(ctx, root.id, 'super_admin');
       await enableMfa(ctx, root);
+    });
+
+    it('réinitialise le second facteur d’un agent (téléphone perdu) : sessions coupées, réenrôlement imposé', async () => {
+      const agent = await signUp(ctx, 'Agent financier');
+      await grantRole(ctx, agent.id, 'finance_agent');
+      await enableMfa(ctx, agent);
+      // Personne ne réinitialise son propre facteur, et pas sans le droit d'attribuer des rôles.
+      await ctx.http
+        .post(`${API}/admin/users/${root.id}/mfa/reset`)
+        .set(bearer(root))
+        .send({ justification })
+        .expect(403);
+      await ctx.http
+        .post(`${API}/admin/users/${root.id}/mfa/reset`)
+        .set(bearer(agent))
+        .send({ justification })
+        .expect(403);
+
+      await ctx.http
+        .post(`${API}/admin/users/${agent.id}/mfa/reset`)
+        .set(bearer(root))
+        .send({ justification })
+        .expect(201);
+      // Ancienne session révoquée au prochain renouvellement ; connexion sans second facteur…
+      await ctx.http.post(`${API}/auth/refresh`).send({ refreshToken: agent.refreshToken }).expect(401);
+      const login = await ctx.http
+        .post(`${API}/auth/login`)
+        .send({ phone: agent.phone, password: PASSWORD })
+        .expect(200);
+      expect(login.body.accessToken).toEqual(expect.any(String));
+      // … mais le rôle reste inutilisable tant que le facteur n'est pas réactivé.
+      const me = await ctx.http.get(`${API}/users/me`).set(bearer(login.body)).expect(200);
+      expect(me.body.mfa).toEqual({ enabled: false, required: true, session: false });
+      const denied = await ctx.http.get(`${API}/admin/finance/payouts`).set(bearer(login.body)).expect(403);
+      expect(denied.body.error.code).toBe('MFA_ENROLLMENT_REQUIRED');
+
+      const action = await ctx.db.adminAction.findFirst({
+        where: { actorUserId: root.id, action: 'user.mfa_reset', resourceId: agent.id },
+      });
+      expect(action?.justification).toBe(justification);
     });
 
     it('attribue et retire un rôle, avec justification au journal d’administration', async () => {
