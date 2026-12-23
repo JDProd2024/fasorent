@@ -6,6 +6,9 @@ import { BookingsModule } from './bookings/bookings.module';
 import { CategoriesModule } from './categories/categories.module';
 import { IdempotencyModule } from './common/idempotency.service';
 import { FinanceModule } from './finance/finance.module';
+import { MessagingModule } from './messaging/messaging.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { TrustModule } from './trust/trust.module';
 import { ListingsModule } from './listings/listings.module';
 import { MediaModule } from './media/media.module';
 import { SearchModule } from './search/search.module';
@@ -47,6 +50,9 @@ import { UsersModule } from './users/users.module';
     IdempotencyModule,
     BookingsModule,
     FinanceModule,
+    MessagingModule,
+    NotificationsModule,
+    TrustModule,
   ],
   controllers: [HealthController],
   providers: [

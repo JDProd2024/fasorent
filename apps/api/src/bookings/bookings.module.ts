@@ -20,6 +20,6 @@ import { JobsService } from './jobs.service';
   imports: [AuthModule, CategoriesModule, ListingsModule, OrganizationsModule, RbacModule],
   controllers: [BookingsController, DeliveriesController, CalendarController, AdminBookingsController],
   providers: [BookingsService, ContractsService, HandoversService, CalendarService, JobsService],
-  exports: [BookingsService, ContractsService],
+  exports: [BookingsService, ContractsService, JobsService],
 })
 export class BookingsModule {}

@@ -665,6 +665,22 @@ export class PaymentsService {
     meta: RequestMeta,
   ) {
     const { booking } = await this.bookings.asRole(auth, bookingId, 'owner');
+    return this.applyDeposit(booking, retain, reason, auth.userId, meta, true);
+  }
+
+  /**
+   * Règlement de la caution. Par le propriétaire : retenue seulement sur dommages constatés ou retard.
+   * Par une décision de litige (requireGround=false) : la décision motivée tient lieu de justification.
+   */
+  async applyDeposit(
+    booking: Booking,
+    retain: bigint,
+    reason: string | undefined,
+    actorUserId: string,
+    meta: RequestMeta,
+    requireGround: boolean,
+  ) {
+    const bookingId = booking.id;
     const dep = await this.prisma.deposit.findUnique({ where: { bookingId } });
     if (!dep) throw ApiError.notFound('Aucune caution');
     if (booking.status !== 'COMPLETED')
@@ -678,7 +694,11 @@ export class PaymentsService {
       const ret = await this.prisma.handover.findUnique({
         where: { bookingId_kind: { bookingId, kind: 'RETURN' } },
       });
-      if (!reason || reason.length < 10 || (!ret?.damagesDeclared && booking.latePenaltyAmount === 0n))
+      if (
+        !reason ||
+        reason.length < 10 ||
+        (requireGround && !ret?.damagesDeclared && booking.latePenaltyAmount === 0n)
+      )
         throw ApiError.unprocessable(
           ErrorCode.DEPOSIT_INVALID,
           'Retenue possible seulement avec dommages constatés ou retard, et un motif',
@@ -692,7 +712,7 @@ export class PaymentsService {
           status,
           retainedAmount: retain,
           decisionReason: reason,
-          decidedById: auth.userId,
+          decidedById: actorUserId,
           settledAt: new Date(),
         },
       });
@@ -725,13 +745,13 @@ export class PaymentsService {
         dep.transactionId,
         dep.amount - retain,
         'Restitution de caution',
-        auth.userId,
+        actorUserId,
         `deposit:${dep.id}`,
       );
     await this.audit.log(
       {
         event: 'deposit.settled',
-        actorUserId: auth.userId,
+        actorUserId,
         resourceType: 'booking',
         resourceId: bookingId,
         metadata: { retained: Number(retain) },

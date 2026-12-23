@@ -58,6 +58,9 @@ const schema = z
     JOBS_INTERVAL_SEC: z.coerce.number().int().min(10).max(3600).default(60),
     // Prestataire de paiement (§6.2, A-13). "sandbox" : simulation, développement et recette seulement.
     PAYMENT_PROVIDER: z.enum(['sandbox']).default('sandbox'),
+    // Push et e-mail (§8.2) : "console" simule l'envoi (développement, tests) ; "none" coupe le canal.
+    PUSH_PROVIDER: z.enum(['none', 'console']).default('console'),
+    EMAIL_PROVIDER: z.enum(['none', 'console']).default('console'),
     PAYMENT_SANDBOX_SECRET: z.string().min(16).default('sandbox-webhook-secret-dev'),
   })
   .superRefine((env, ctx) => {
@@ -95,6 +98,13 @@ const schema = z
           ctx.addIssue({ code: 'custom', path: [k], message: 'obligatoire avec STORAGE_DRIVER=s3' });
       }
     }
+    for (const k of ['PUSH_PROVIDER', 'EMAIL_PROVIDER'] as const)
+      if (live && env[k] === 'console')
+        ctx.addIssue({
+          code: 'custom',
+          path: [k],
+          message: 'envoi simulé interdit hors development/test : prestataire réel ou "none"',
+        });
     if (live && env.PAYMENT_PROVIDER === 'sandbox') {
       ctx.addIssue({
         code: 'custom',

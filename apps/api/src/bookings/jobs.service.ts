@@ -12,11 +12,17 @@ export class JobsService implements OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger(JobsService.name);
   private timer?: NodeJS.Timeout;
   private running = false;
+  private readonly tasks: { name: string; run: () => Promise<number> }[] = [];
 
   constructor(
     private readonly bookings: BookingsService,
     @Inject(ENV) private readonly env: Env,
   ) {}
+
+  /** Autres modules : publication des avis, purge KYC, envoi des notifications… */
+  register(name: string, run: () => Promise<number>): void {
+    this.tasks.push({ name, run });
+  }
 
   onModuleInit(): void {
     if (!this.env.JOBS_ENABLED) return;
@@ -35,6 +41,10 @@ export class JobsService implements OnModuleInit, OnApplicationShutdown {
       const expired = await this.bookings.expireDue();
       const overdue = await this.bookings.markOverdue();
       if (expired || overdue) this.logger.log(`Réservations expirées : ${expired}, en retard : ${overdue}`);
+      for (const t of this.tasks) {
+        const n = await t.run().catch((e: Error) => (this.logger.error(`${t.name} : ${e.message}`), 0));
+        if (n) this.logger.log(`${t.name} : ${n}`);
+      }
       return { expired, overdue };
     } catch (e) {
       this.logger.error(`Tâches périodiques : ${(e as Error).message}`);

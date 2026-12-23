@@ -16,9 +16,9 @@ Légende de l'état du code : **Prêt** = le code applique déjà la proposition
 | §7.1 | Modèles de contrat de location par famille de catégories, clauses de responsabilité, assurance, état des lieux. | génère le contrat depuis un modèle versionné, aux clauses neutres marquées « à valider » | Bloqué | Jalon « modèles de contrat validés » |
 | A-11 | Textes des trois politiques d'annulation (souple, modérée, stricte) au regard du droit de la consommation. | applique les barèmes par défaut, versionnés et figés à la réservation | Prêt | Textes publics |
 | A-12 | Pénalité de retard (clause pénale) : montant et plafond admissibles. | calcule tarif journalier × jours de retard, plafonné ; montant proposé, jamais prélevé sans accord ou décision de litige | Prêt | — |
-| A-21 | Obligations KYC et LBC-FT (directive UEMOA, CENTIF) : seuils d'identification, conservation, déclarations. | exige le téléphone pour tous et l'identité pour publier ; seuil de montant réglable, fixé par défaut à 500 000 F CFA | Prêt | Seuils définitifs |
+| A-21 | Obligations KYC et LBC-FT (directive UEMOA, CENTIF) : seuils d'identification, conservation, déclarations. | exige le téléphone pour tous et l'identité pour publier ; seuil de montant réglable, fixé par défaut à 500 000 F CFA ; conserve les pièces d'un dossier validé 10 ans (hypothèse LBC-FT) et celles d'un dossier refusé 90 jours, puis les purge (réglages `kyc.document_retention_days`, `kyc.refused_document_retention_days`) | Prêt | Seuils et durées définitifs |
 | A-23 | Masquage des numéros avant confirmation de la réservation. | masque numéros et courriels dans les messages avant confirmation | Prêt | — |
-| A-24 | Avis : modération, droit de réponse, diffamation, retrait. | publie en double aveugle ; avis signalables et retirables par la modération, avec motif | Prêt | — |
+| A-24 | Avis : modération, droit de réponse, diffamation, retrait. | publie en double aveugle (délai de 14 jours après la location) ; avis signalables et masquables par la modération, avec motif ; pas encore de droit de réponse | Prêt | — |
 | A-25 | Contrat avec les partenaires de livraison et responsabilité en cas de perte. | traite le partenaire comme un compte à rôle, preuves de remise photographiées | Prêt | Ouverture de la livraison partenaire |
 | §14.2 | Données personnelles (loi n° 001-2021/AN) : déclaration ou autorisation auprès de la CIL, durées de conservation (pièces d'identité, messages, journaux), transfert hors du pays selon l'hébergeur. | purge les documents d'identité à échéance, chiffre les pièces, journalise les accès | Bloqué | Jalon « conformité CIL », choix de l'hébergeur |
 | §16 | CGU, CGV, politique de confidentialité, charte de modération, mentions légales. | sert des textes versionnés ; l'acceptation est horodatée à l'inscription | Bloqué | Mise en production |
@@ -44,6 +44,9 @@ Légende de l'état du code : **Prêt** = le code applique déjà la proposition
 | A-21 | Seuil de montant déclenchant la vérification d'identité du locataire | 500 000 F CFA |
 | A-03, A-04, A-07, A-08, A-10, A-19 | Unités, panier, granularité, priorité des tarifs, états, devises | appliqués comme proposé dans le doc d'ambiguïtés |
 | A-26, A-27 | Hors ligne, langues nationales | cache et file d'envoi ; français seul au lancement |
+| §8.3, §8.4 | Délais d'avis et de litige | avis : 14 jours après la fin de la location ; litige : 7 jours après la fin |
+| §8.2 | Limites anti-spam de la messagerie | 20 nouvelles conversations par jour, 20 messages par minute |
+| §8.2 | Canaux par événement (SMS payants) | SMS pour ce qui demande une action rapide (nouvelle réservation, confirmation, annulation, retard, litige, remboursement, versement) ; chacun peut couper un canal |
 | A-28 | Disponibilité et reprise | 99,5 % par mois, RPO 1 h, RTO 4 h, à confirmer avec l'hébergeur |
 
 ## 4. Prestataires : choix, contrats et clés d'accès
@@ -58,7 +61,7 @@ Aucun n'est branché en production : chaque intégration passe par une interface
 | Stockage des médias | Cloudflare R2 (pas de frais de sortie) | compte, bucket, clés, domaine du CDN |
 | Antivirus | clamd auto-hébergé à côté de l'API | rien à contracter |
 | Hébergement | à choisir après mesure de latence depuis Ouagadougou et avis sur la résidence des données | compte, région |
-| E-mail transactionnel et push | fournisseur d'e-mail ; Firebase Cloud Messaging et APNs | comptes, clés |
+| E-mail transactionnel et push | fournisseur d’e-mail ; Firebase Cloud Messaging et APNs (envoi simulé en attendant ; `PUSH_PROVIDER` et `EMAIL_PROVIDER` refusent la simulation en production) | comptes, clés |
 
 ## 5. Comptes et autorisations administratives
 
