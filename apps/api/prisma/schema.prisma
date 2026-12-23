@@ -443,6 +443,7 @@ model MediaFile {
   scanStatus   MediaScanStatus @default(PENDING)
   uploadedAt   DateTime?       @db.Timestamptz(3) // fichier reçu et contrôlé (taille, empreinte, type réel)
   rejectReason String?
+  variants     Json? // dérivés WebP des images publiques : { "w400": clé, "w1200": clé }, métadonnées retirées
   createdAt    DateTime        @default(now()) @db.Timestamptz(3)
   deletedAt    DateTime?       @db.Timestamptz(3)
 

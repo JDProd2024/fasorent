@@ -76,7 +76,17 @@ export class DisputesService {
       include: {
         disputeEvidence: { orderBy: { createdAt: 'asc' }, include: { media: true } },
         disputeMessages: { where: agent ? {} : { isInternal: false }, orderBy: { createdAt: 'asc' } },
-        booking: { select: { reference: true, renterUserId: true, ownerUserId: true, status: true } },
+        booking: {
+          select: {
+            reference: true,
+            renterUserId: true,
+            ownerUserId: true,
+            status: true,
+            currency: true,
+            totalAmount: true,
+            depositAmount: true,
+          },
+        },
       },
     });
     const evidence = await Promise.all(

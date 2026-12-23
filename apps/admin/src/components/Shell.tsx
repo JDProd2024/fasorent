@@ -13,6 +13,8 @@ const NAV: { href: string; label: string; perm?: string }[] = [
   { href: '/verifications', label: 'Vérifications', perm: 'verifications.review' },
   { href: '/litiges', label: 'Litiges', perm: 'disputes.decide' },
   { href: '/finance', label: 'Versements', perm: 'payouts.approve' },
+  { href: '/commissions', label: 'Commissions', perm: 'commissions.manage' },
+  { href: '/comptes', label: 'Comptes', perm: 'users.read' },
   { href: '/journal', label: 'Journal', perm: 'audit.read' },
 ];
 

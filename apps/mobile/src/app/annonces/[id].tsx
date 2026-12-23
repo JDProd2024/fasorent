@@ -82,7 +82,8 @@ export default function Listing() {
   }
 
   if (!l) return msg ? <Notice kind="error">{msg.text}</Notice> : <Loading />;
-  const cover = l.media?.[0]?.url ?? l.cover?.url;
+  const first = l.media?.[0] ?? l.cover;
+  const cover = first?.variants?.w1200 ?? first?.url;
   return (
     <ScrollView style={s.screen} keyboardShouldPersistTaps="handled">
       {cover && (

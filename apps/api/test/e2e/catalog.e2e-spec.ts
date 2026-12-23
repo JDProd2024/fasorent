@@ -4,6 +4,7 @@
  * REC-004 : annonces et médias (publication, modération, stockage).
  * REC-005 : recherche (filtres, résultats vérifiés).
  */
+import sharp from 'sharp';
 import { FLAG_REGULATED_CATEGORIES } from '@fasorent/types';
 import { API, bearer, closeApp, createApp, Ctx, enableMfa, grantRole, signUp, TestUser } from './helpers';
 import { declare, pathOf, png, sha256, suffix, uploadPhoto, verifyIdentity } from './catalog-helpers';
@@ -357,6 +358,39 @@ describe('REC-004 · médias', () => {
     // Le média d'un autre compte reste invisible.
     const other = await signUp(ctx, 'Curieux');
     await ctx.http.get(`${API}/media/${d.body.mediaId}`).set(bearer(other)).expect(404);
+  });
+
+  it('photo publique : dérivés WebP 400 et 1200 px, sans métadonnées, servis avec l’annonce', async () => {
+    const body = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: '#c8102e' } })
+      .withMetadata({ exif: { IFD0: { Make: 'Téléphone', Copyright: 'Ouagadougou' } } })
+      .jpeg({ quality: 90 })
+      .toBuffer();
+    const d = await ctx.http
+      .post(`${API}/media/uploads`)
+      .set(bearer(owner))
+      .send({
+        purpose: 'LISTING_PHOTO',
+        mimeType: 'image/jpeg',
+        sizeBytes: body.length,
+        sha256: sha256(body),
+      })
+      .expect(201);
+    await ctx.http.put(pathOf(d.body.upload.url)).set('Content-Type', 'image/jpeg').send(body).expect(200);
+    const done = await ctx.http
+      .post(`${API}/media/${d.body.mediaId}/complete`)
+      .set(bearer(owner))
+      .expect(200);
+    expect(Object.keys(done.body.variants).sort()).toEqual(['w1200', 'w400']);
+    for (const [name, width] of [
+      ['w400', 400],
+      ['w1200', 1200],
+    ] as const) {
+      const served = await ctx.http.get(pathOf(done.body.variants[name])).buffer(true).expect(200);
+      expect(served.headers['content-type']).toBe('image/webp');
+      const meta = await sharp(served.body as Buffer).metadata();
+      expect(meta).toMatchObject({ format: 'webp', width });
+      expect(meta.exif).toBeUndefined();
+    }
   });
 
   it('fichier déguisé (PDF annoncé comme PNG) : refusé et supprimé', async () => {

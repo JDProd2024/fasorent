@@ -6,11 +6,22 @@ import { authenticator } from 'otplib';
 const API = 'http://localhost:3000/api/v1';
 const PASSWORD = 'demo-fasorent-2027';
 
+/**
+ * Connexion par le formulaire. La limite de 10 connexions par minute et par adresse (§14.1) reste active :
+ * la suite en enchaîne davantage, elle attend donc la fenêtre suivante quand l'API répond 429.
+ */
 async function login(page: Page, phone: string) {
-  await page.goto('/connexion');
-  await page.getByLabel('Téléphone').fill(phone);
-  await page.getByLabel('Mot de passe').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Se connecter' }).click();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.goto('/connexion');
+    await page.getByLabel('Téléphone').fill(phone);
+    await page.getByLabel('Mot de passe').fill(PASSWORD);
+    const answer = page.waitForResponse(
+      (r) => r.url().includes('/api/session/login') && r.request().method() === 'POST',
+    );
+    await page.getByRole('button', { name: 'Se connecter' }).click();
+    if ((await answer).status() !== 429) return;
+    await page.waitForTimeout(61_000);
+  }
 }
 
 function staff(role: string): string {
@@ -18,6 +29,26 @@ function staff(role: string): string {
     `sh -c 'cd ../api && if [ -f .env ]; then set -a; . ./.env; set +a; fi; node dist/scripts/demo-seed.js --staff=${role}'`,
   ).toString();
   return (JSON.parse(out.trim().split('\n').at(-1)!) as { phone: string }).phone;
+}
+
+function demoDispute(): { disputeId: string; reference: string } {
+  const out = execSync(
+    `sh -c 'cd ../api && if [ -f .env ]; then set -a; . ./.env; set +a; fi; node dist/scripts/demo-seed.js --dispute'`,
+  ).toString();
+  return JSON.parse(out.trim().split('\n').at(-1)!) as { disputeId: string; reference: string };
+}
+
+/** Compte d'équipe neuf à rôle sensible : connexion puis enrôlement du second facteur. */
+async function staffWithMfa(page: Page, role: string): Promise<void> {
+  const phone = staff(role);
+  await login(page, phone);
+  await expect(page).toHaveURL(/\/mfa$/);
+  await page.getByRole('button', { name: 'Générer mon code secret' }).click();
+  const secret = (await page.locator('code').textContent())!.trim();
+  await page.getByLabel('Premier code affiché').fill(authenticator.generate(secret));
+  await page.getByRole('button', { name: 'Activer' }).click();
+  await expect(page.getByRole('button', { name: 'Déconnexion' })).toBeVisible();
+  await expect(page).not.toHaveURL(/\/mfa$/);
 }
 
 async function api<T>(path: string, init: RequestInit & { token?: string } = {}): Promise<T> {
@@ -89,6 +120,7 @@ async function submittedListing(): Promise<string> {
 }
 
 test.describe('Back-office', () => {
+  test.describe.configure({ timeout: 150_000 });
   test('un compte sans rôle d’équipe est refusé', async ({ page }) => {
     await login(page, '+22670000002');
     await expect(page.getByText('Ce compte n’a aucun rôle d’administration')).toBeVisible();
@@ -162,5 +194,62 @@ test.describe('Back-office', () => {
     await page.getByLabel('Code d’authentification').fill(authenticator.generate(secret));
     await page.getByRole('button', { name: 'Valider' }).click();
     await expect(page.getByRole('link', { name: 'Versements' })).toBeVisible();
+  });
+
+  test('administrateur : fiche de litige, note interne, décision motivée', async ({ page }) => {
+    const { reference } = demoDispute();
+    await staffWithMfa(page, 'admin');
+    await page.getByRole('link', { name: 'Litiges' }).click();
+    const row = page.getByRole('row').filter({ hasText: reference });
+    await row.getByTestId('dispute-open').click();
+    await expect(page.getByRole('heading', { name: `Litige · réservation ${reference}` })).toBeVisible();
+    await expect(page.getByText('Les tuyaux étaient dans le coffre')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Prendre en charge' }).click();
+    await expect(page.getByText('Litige pris en charge.')).toBeVisible();
+    await page.getByLabel('Message ou note').fill('Photos de remise à demander au propriétaire.');
+    await page.getByRole('button', { name: 'Note interne' }).click();
+    await expect(page.getByTestId('dispute-messages')).toContainText('(note interne)');
+
+    const form = page.getByTestId('dispute-decide');
+    await form.getByLabel('Issue').selectOption('NO_ACTION');
+    const submit = form.getByRole('button', { name: 'Rendre la décision' });
+    await form.getByLabel(/Décision motivée/).fill('Trop court');
+    await expect(submit).toBeDisabled();
+    await form
+      .getByLabel(/Décision motivée/)
+      .fill('Le constat de remise mentionne les tuyaux : la réclamation n’est pas établie.');
+    await submit.click();
+    await expect(page.getByText('Décision enregistrée et notifiée aux deux parties.')).toBeVisible();
+    await expect(page.getByText('Sans suite')).toBeVisible();
+    await expect(page.getByTestId('dispute-decide')).toHaveCount(0);
+  });
+
+  test('super administrateur : règle de commission versionnée, attribution d’un rôle', async ({ page }) => {
+    await staffWithMfa(page, 'super_admin');
+    await page.getByRole('link', { name: 'Commissions' }).click();
+    await expect(page.getByRole('heading', { name: 'Commissions et frais de service' })).toBeVisible();
+    await expect(page.getByTestId('rules').locator('tbody tr').first()).toBeVisible();
+    const before = await page.getByTestId('rules').locator('tbody tr').count();
+    await page.getByLabel('Propriétaires concernés').selectOption('PROFESSIONAL');
+    await page.getByLabel('Taux (%)').fill('12,5');
+    await page.getByLabel('Justification (décision, date)').fill('Grille pro, décision du comité du 23/12');
+    await page.getByRole('button', { name: 'Appliquer' }).click();
+    await expect(page.getByText('Nouvelle règle en vigueur')).toBeVisible();
+    await expect(page.getByTestId('rules').locator('tbody tr')).toHaveCount(before + 1);
+    await expect(page.getByTestId('rules')).toContainText('12,5 %');
+
+    const target = staff('moderator');
+    await page.getByRole('link', { name: 'Comptes' }).click();
+    await page.getByLabel('Téléphone, e-mail ou nom').fill(target);
+    await page.getByRole('button', { name: 'Rechercher' }).click();
+    const row = page.getByTestId('account-row');
+    await expect(row).toHaveCount(1);
+    await row.getByLabel(/Rôle à attribuer/).selectOption('support');
+    await row.getByRole('button', { name: 'Attribuer' }).click();
+    await row.getByLabel('Motif : Attribuer').fill('Renfort support pendant les fêtes');
+    await row.getByRole('button', { name: 'Confirmer' }).click();
+    await expect(page.getByText('Rôle attribué.')).toBeVisible();
+    await expect(row).toContainText('Support');
   });
 });

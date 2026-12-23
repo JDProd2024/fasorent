@@ -459,3 +459,20 @@ h2 {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+.fr-link {
+  color: var(--fr-green-dark);
+  text-decoration: underline;
+}
+.fr-dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 12px 0;
+}
+.fr-dl dt {
+  font-weight: 600;
+}
+.fr-dl dd {
+  margin: 0;
+}

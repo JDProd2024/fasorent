@@ -673,6 +673,7 @@ export class ListingsService {
           width: m.media.width,
           height: m.media.height,
           url: await this.media.url(m.media, mode !== 'public'),
+          variants: this.media.variantUrls(m.media),
         })),
     );
     const base = {

@@ -81,7 +81,7 @@ export default function Search() {
               <Pressable accessibilityRole="link" style={[s.card, { flexDirection: 'row', gap: 12 }]}>
                 {item.cover ? (
                   <Image
-                    source={{ uri: item.cover.url }}
+                    source={{ uri: item.cover.variants?.w400 ?? item.cover.url }}
                     style={{ width: 88, height: 66, borderRadius: 8 }}
                     accessibilityIgnoresInvertColors
                   />

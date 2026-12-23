@@ -93,7 +93,11 @@ export class MediaController {
     const local = this.local();
     const t = local.verify(token, 'get');
     if (!t) throw ApiError.notFound();
-    const media = await this.prisma.mediaFile.findUnique({ where: { storageKey: t.k } });
+    // Dérivé WebP : mêmes contrôles que le média dont il est issu.
+    const variant = /^(.+)\.(w400|w1200)\.webp$/.exec(t.k);
+    const media = await this.prisma.mediaFile.findUnique({
+      where: { storageKey: variant ? variant[1] : t.k },
+    });
     // Lien public permanent : seulement pour un média public contrôlé et non supprimé.
     const permanent = t.exp === Number.MAX_SAFE_INTEGER;
     if (
@@ -103,7 +107,9 @@ export class MediaController {
       (permanent && media.visibility !== 'PUBLIC')
     )
       throw ApiError.notFound();
-    res.setHeader('Content-Type', media.mimeType);
+    if (variant && !Object.values((media.variants ?? {}) as Record<string, string>).includes(t.k))
+      throw ApiError.notFound();
+    res.setHeader('Content-Type', variant ? 'image/webp' : media.mimeType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('Content-Disposition', media.visibility === 'PUBLIC' ? 'inline' : 'attachment');

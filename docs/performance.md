@@ -8,7 +8,7 @@ Mesures du 23 décembre 2026, version de ce dépôt, sur un poste de 4 processeu
 |---|---|---|---|
 | LCP des pages publiques | ≤ 2,5 s (75e percentile) | 0,61 à 0,79 s (15 mesures, 5 pages) ; 75e percentile 0,77 s | atteint |
 | API courantes, P95 | ≤ 500 ms hors dépendances externes | 41 ms à 5 clients, 132 ms à 20, 332 ms à 50 (route la plus lente : devis) | atteint |
-| Images | compression, formats, miniatures, chargement différé | chargement différé (`loading=lazy`) sauf les 2 premières cartes, image principale prioritaire (`fetchPriority=high`), dimensions fixées (CLS 0), décodage asynchrone, types limités à JPEG/PNG/WebP et 10 Mo, contrôle du type réel. **Reste** : miniatures et conversion WebP/AVIF, par les transformations d'images du CDN retenu ou un traitement à l'envoi (sharp) | partiel |
+| Images | compression, formats, miniatures, chargement différé | à l'envoi, après l'antivirus, chaque photo publique reçoit deux dérivés WebP (400 et 1200 px de large, qualité 78, sans agrandissement) servis par `srcset` sur le site et en vignette sur mobile ; orientation appliquée et métadonnées retirées (coordonnées GPS) ; chargement différé sauf les 2 premières cartes, image principale prioritaire, dimensions fixées (CLS 0), décodage asynchrone ; JPEG/PNG/WebP de 10 Mo au plus, type réel contrôlé. Les photos envoyées avant cette version restent servies dans leur format d'origine | conforme |
 | Capacité | tests progressifs, capacité documentée | ≈ 335 requêtes/s par processus, saturé dès 20 clients ; mise à l'échelle horizontale (API sans état) | documenté |
 | Disponibilité | selon budget et hébergeur | proposition 99,5 %/mois (A-28) | à valider |
 

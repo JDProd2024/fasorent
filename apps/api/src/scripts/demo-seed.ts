@@ -314,8 +314,73 @@ export async function demoStaff(prisma: PrismaClient, role: string): Promise<{ p
   return { phone };
 }
 
+/**
+ * Litige de démonstration ouvert par le locataire sur une location terminée (paiement direct, sans caution),
+ * pour les tests de bout en bout du back-office. Refusé en production.
+ */
+export async function demoDispute(prisma: PrismaClient): Promise<{ disputeId: string; reference: string }> {
+  if (process.env.NODE_ENV === 'production' || process.env.APP_ENV === 'production')
+    throw new Error('Données de démonstration refusées en production');
+  const owner = await prisma.user.findUniqueOrThrow({ where: { phone: DEMO_USERS.owner.phone } });
+  const renter = await prisma.user.findUniqueOrThrow({ where: { phone: DEMO_USERS.renter.phone } });
+  const listing = await prisma.listing.findFirstOrThrow({
+    where: { ownerUserId: owner.id, status: 'PUBLISHED' },
+  });
+  const day = 86_400_000;
+  const reference = `LT${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+  const amount = 15_000n;
+  const booking = await prisma.booking.create({
+    data: {
+      reference,
+      renterUserId: renter.id,
+      ownerUserId: owner.id,
+      status: 'DISPUTED',
+      mode: 'INSTANT',
+      paymentMethod: 'DIRECT',
+      countryCode: 'BF',
+      currency: 'XOF',
+      startsAt: new Date(Date.now() - 4 * day),
+      endsAt: new Date(Date.now() - 3 * day),
+      subtotalAmount: amount,
+      totalAmount: amount,
+      priceBreakdown: { demo: true },
+      confirmedAt: new Date(Date.now() - 5 * day),
+      startedAt: new Date(Date.now() - 4 * day),
+      returnedAt: new Date(Date.now() - 3 * day),
+      bookingItems: {
+        create: { listingId: listing.id, unitPriceAmount: amount, priceUnit: 'DAY', lineAmount: amount },
+      },
+    },
+  });
+  const dispute = await prisma.dispute.create({
+    data: {
+      bookingId: booking.id,
+      openedById: renter.id,
+      type: 'not_as_described',
+      description:
+        'Le matériel remis ne correspondait pas à l’annonce : puissance inférieure, tuyaux manquants.',
+      disputeMessages: {
+        create: {
+          authorUserId: owner.id,
+          body: 'Les tuyaux étaient dans le coffre, le locataire ne les a pas vus.',
+        },
+      },
+    },
+  });
+  return { disputeId: dispute.id, reference };
+}
+
 const staffArg = process.argv.find((a) => a.startsWith('--staff='));
-if (require.main === module && staffArg) {
+if (require.main === module && process.argv.includes('--dispute')) {
+  const prisma = new PrismaClient();
+  demoDispute(prisma)
+    .then((r) => process.stdout.write(`${JSON.stringify(r)}\n`))
+    .catch((e) => {
+      process.stderr.write(`${String(e)}\n`);
+      process.exitCode = 1;
+    })
+    .finally(() => prisma.$disconnect());
+} else if (require.main === module && staffArg) {
   const prisma = new PrismaClient();
   demoStaff(prisma, staffArg.slice('--staff='.length))
     .then((r) => process.stdout.write(`${JSON.stringify(r)}\n`))

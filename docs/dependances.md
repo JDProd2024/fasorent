@@ -64,6 +64,7 @@ API FasoRent (NestJS) — /api/v1
 | prisma | ^6.19.3 | Apache-2.0 |
 | reflect-metadata | ^0.2.2 | Apache-2.0 |
 | rxjs | ^7.8.2 | Apache-2.0 |
+| sharp | 0.35.6 | Apache-2.0 |
 | zod | ^4.1.12 | MIT |
 
 ### @fasorent/mobile

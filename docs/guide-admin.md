@@ -18,7 +18,9 @@ Téléphone perdu : un super administrateur réinitialise le second facteur du c
 | Modération | modérateur, admin | file des annonces soumises, la plus ancienne d'abord. **Publier**, ou **Refuser** avec un motif (10 caractères au moins) envoyé au propriétaire |
 | Signalements | modérateur, admin | regroupés par contenu (« 3 signalements »). Décisions : classer, masquer le contenu, avertir, suspendre — toujours motivées |
 | Vérifications | modérateur, admin | dossiers d'identité. « Consulter les pièces » ouvre des liens de courte durée ; **chaque consultation est journalisée**. Valider ou refuser (motif transmis) |
-| Litiges | admin (décision) | prendre en charge, demander des informations, décider (remboursement, retenue de caution) avec justification ; les preuves et échanges restent attachés |
+| Litiges | admin (décision) | la liste mène à la **fiche** : exposé, montants (location, caution), preuves avec leur empreinte, échanges. Prendre en charge, écrire aux parties ou laisser une note interne, demander des informations, puis **rendre la décision** : issue, remboursement au locataire (plafonné au montant payé), caution retenue (le reste est restitué), décision motivée de 30 caractères au moins, envoyée aux deux parties. Une partie à la location ne peut pas trancher son propre litige |
+| Commissions | super admin | règles en vigueur et historique ; une nouvelle version (taux, catégorie, particuliers ou professionnels, plancher et plafond) clôt l'ancienne, justification obligatoire ; les réservations confirmées gardent leur taux |
+| Comptes | modérateur, admin, super admin | recherche par téléphone, e-mail ou nom ; suspendre ou réactiver (sessions coupées) ; attribuer ou retirer un rôle ; réinitialiser le second facteur d'un agent qui a perdu son téléphone. Jamais sur son propre compte |
 | Versements | agent financier | approuver ou rejeter les demandes de versement des propriétaires, avec justification. **On ne valide jamais sa propre demande** (refus automatique) |
 | Journal | admin, super admin | qui a fait quoi, quand, sur quelle ressource, avec quelle justification ; filtre par type |
 
@@ -29,6 +31,6 @@ Téléphone perdu : un super administrateur réinitialise le second facteur du c
 - En cas de doute sur une annonce réglementée (A-02), refuser avec le motif « catégorie réglementée en attente d'autorisation ».
 - Fin de poste : « Déconnexion » (la session est aussi coupée après inactivité).
 
-## Réglages (super administrateur, via l'API)
+## Réglages restant dans l'API (super administrateur)
 
-Pays et devises (`/admin/countries`, `/admin/currencies`), catégories et attributs, règles de commission, attribution des rôles (`grant-role`), mises en avant offertes. Chaque modification demande une justification et figure au journal.
+Pays et devises (`/admin/countries`, `/admin/currencies`), catégories et attributs, mises en avant offertes. Chaque modification demande une justification et figure au journal.

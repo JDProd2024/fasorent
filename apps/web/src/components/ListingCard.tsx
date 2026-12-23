@@ -9,7 +9,13 @@ export function ListingCard({ l, priority = false }: { l: ListingSummary; priori
         <div className="fr-card__media">
           {l.cover ? (
             <img
-              src={l.cover.url}
+              src={l.cover.variants?.w400 ?? l.cover.url}
+              srcSet={
+                l.cover.variants?.w400 && l.cover.variants.w1200
+                  ? `${l.cover.variants.w400} 400w, ${l.cover.variants.w1200} 1200w`
+                  : undefined
+              }
+              sizes="(max-width: 600px) 100vw, 400px"
               alt=""
               loading={priority ? 'eager' : 'lazy'}
               decoding="async"

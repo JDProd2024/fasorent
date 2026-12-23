@@ -21,6 +21,14 @@
 | Déploiement | images api, web, admin, backup (CI) ; procédure, variables, retour arrière : `docs/deploiement.md` |
 | Documentation | installation, déploiement, maintenance, guides, intégrations, permissions et licences (générées par script), flux financiers |
 
+## Finitions
+
+| Livrable | Preuve |
+|---|---|
+| Fiche de litige et décision dans le back-office | Playwright admin (7 tests) |
+| Écrans Commissions (règles versionnées) et Comptes (suspension, rôles, second facteur) | Playwright admin |
+| Dérivés WebP 400/1200 px des photos publiques, métadonnées retirées | test unitaire, e2e catalogue |
+
 ## Reste à faire
 
 | Point | Dépend de |
@@ -28,7 +36,6 @@
 | Builds signés Android/iOS et publication (REC-023, REC-024) | comptes Expo/EAS, Google Play, Apple (registre §5) |
 | Audit de sécurité externe (REC-026) | prestataire d'audit |
 | Paiements réels (EX-35) | décision A-13 et contrat prestataire |
-| Miniatures et conversion WebP/AVIF des photos | choix du CDN |
 | CSP à nonces sur le site | amélioration technique |
 | Mesures sur l'infrastructure et les téléphones de référence | hébergeur, recette du commanditaire |
-| Écrans complets de décision de litige et de réglages dans le back-office (aujourd'hui par l'API) | priorités du commanditaire |
+| Écrans de catégories, pays et devises dans le back-office (aujourd'hui par l'API) | priorités du commanditaire |

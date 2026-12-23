@@ -45,7 +45,19 @@ export default async function ListingPage({ params }: Props) {
         <h1>{l.title}</h1>
         <div className="fr-card__media fr-card" style={{ marginBottom: 16 }}>
           {photos[0] ? (
-            <img src={photos[0].url} alt={l.title} fetchPriority="high" width={800} height={600} />
+            <img
+              src={photos[0].variants?.w1200 ?? photos[0].url}
+              srcSet={
+                photos[0].variants?.w400 && photos[0].variants.w1200
+                  ? `${photos[0].variants.w400} 400w, ${photos[0].variants.w1200} 1200w`
+                  : undefined
+              }
+              sizes="(max-width: 800px) 100vw, 800px"
+              alt={l.title}
+              fetchPriority="high"
+              width={800}
+              height={600}
+            />
           ) : (
             <span aria-hidden="true">📦</span>
           )}

@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RbacService } from '../rbac/rbac.service';
 import { CreateUploadDto } from './dto';
 import { MEDIA_SCANNER, MediaScanner } from './scanner';
+import { VARIANT_MIMES, VARIANT_WIDTHS, VariantName, variantKey, webpVariants } from './variants';
 import { EXTENSIONS, imageDimensions, sniffMime } from './sniff';
 import { OBJECT_STORAGE, ObjectStorage } from './storage';
 
@@ -152,11 +153,50 @@ export class MediaService {
     if (!verdict.clean) return this.reject(media, `antivirus : ${verdict.signature}`, meta);
 
     const dims = media.mimeType.startsWith('image/') ? imageDimensions(head) : null;
+    const variants = await this.makeVariants(media);
     const done = await this.prisma.mediaFile.update({
       where: { id },
-      data: { uploadedAt: new Date(), scanStatus: 'CLEAN', width: dims?.width, height: dims?.height },
+      data: {
+        uploadedAt: new Date(),
+        scanStatus: 'CLEAN',
+        width: dims?.width,
+        height: dims?.height,
+        ...(variants ? { variants } : {}),
+      },
     });
     return this.view(done, true);
+  }
+
+  /**
+   * Dérivés WebP des photos publiques, après l'antivirus. Un échec (image indécodable, trop grande) ne bloque
+   * pas le média : l'original reste servi.
+   */
+  private async makeVariants(media: MediaFile): Promise<Record<VariantName, string> | null> {
+    if (media.visibility !== 'PUBLIC' || !VARIANT_MIMES.includes(media.mimeType)) return null;
+    try {
+      const chunks: Buffer[] = [];
+      for await (const c of await this.storage.readStream(media.storageKey)) chunks.push(c as Buffer);
+      const built = await webpVariants(Buffer.concat(chunks));
+      const keys = {} as Record<VariantName, string>;
+      for (const name of Object.keys(VARIANT_WIDTHS) as VariantName[]) {
+        keys[name] = variantKey(media.storageKey, name);
+        await this.storage.put(keys[name], built[name], 'image/webp');
+      }
+      return keys;
+    } catch (e) {
+      this.logger.warn(`dérivés non produits pour ${media.id} : ${String(e)}`);
+      return null;
+    }
+  }
+
+  /** URL publiques des dérivés WebP (vides si le média n'en a pas). */
+  variantUrls(media: MediaFile): Partial<Record<VariantName, string>> {
+    if (media.visibility !== 'PUBLIC' || media.scanStatus !== 'CLEAN' || media.deletedAt || !media.variants)
+      return {};
+    const keys = media.variants as Partial<Record<VariantName, string>>;
+    return Object.fromEntries(
+      Object.entries(keys).map(([name, key]) => [name, this.storage.publicUrl(key as string)]),
+    );
   }
 
   async get(auth: AuthContext, id: string) {
@@ -175,9 +215,9 @@ export class MediaService {
     if (used)
       throw ApiError.conflict(ErrorCode.CONFLICT, 'Média utilisé par une annonce : retirez-le d’abord');
     await this.prisma.mediaFile.update({ where: { id }, data: { deletedAt: new Date() } });
-    await this.storage
-      .delete(media.storageKey)
-      .catch((e) => this.logger.warn(`suppression du stockage échouée : ${e}`));
+    const keys = [media.storageKey, ...Object.values((media.variants ?? {}) as Record<string, string>)];
+    for (const key of keys)
+      await this.storage.delete(key).catch((e) => this.logger.warn(`suppression du stockage échouée : ${e}`));
   }
 
   /** Médias prêts à être rattachés : appartenant au compte, reçus, propres, de l'usage attendu. */
@@ -213,6 +253,7 @@ export class MediaService {
       status: media.scanStatus === 'REJECTED' ? 'REJECTED' : media.uploadedAt ? 'READY' : 'PENDING_UPLOAD',
       rejectReason: media.rejectReason,
       url: await this.url(media, forOwner),
+      variants: this.variantUrls(media),
       createdAt: media.createdAt,
     };
   }

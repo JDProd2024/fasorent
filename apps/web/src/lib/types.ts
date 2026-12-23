@@ -9,6 +9,8 @@ export interface MediaView {
   kind: 'photo' | 'video';
   isCover: boolean;
   url: string;
+  /** Dérivés WebP (400 et 1200 px de large) quand la photo a pu être convertie. */
+  variants?: { w400?: string; w1200?: string };
   width?: number | null;
   height?: number | null;
 }

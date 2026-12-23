@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { formatDate, unwrap } from '@fasorent/api-client';
 import { Alert, Button, STATUS_LABEL } from '@fasorent/ui';
 import { useAct } from '@/lib/act';
@@ -12,7 +13,8 @@ interface Dispute {
   type: string;
   status: string;
   createdAt: string;
-  assignedToId?: string | null;
+  assignedAgentId?: string | null;
+  booking?: { reference: string };
 }
 
 export default function Disputes() {
@@ -34,6 +36,7 @@ export default function Disputes() {
             <thead>
               <tr>
                 <th>Ouvert le</th>
+                <th>Réservation</th>
                 <th>Type</th>
                 <th>Statut</th>
                 <th>Agent</th>
@@ -44,11 +47,15 @@ export default function Disputes() {
               {data.map((d) => (
                 <tr key={d.id}>
                   <td>{formatDate(d.createdAt, { time: true })}</td>
+                  <td>{d.booking?.reference ?? '—'}</td>
                   <td>{d.type}</td>
                   <td>{STATUS_LABEL[d.status] ?? d.status}</td>
-                  <td>{d.assignedToId === me?.id ? 'moi' : d.assignedToId ? 'assigné' : '—'}</td>
+                  <td>{d.assignedAgentId === me?.id ? 'moi' : d.assignedAgentId ? 'assigné' : '—'}</td>
                   <td>
-                    {!d.assignedToId && (
+                    <Link href={`/litiges/${d.id}`} className="fr-link" data-testid="dispute-open">
+                      Ouvrir la fiche
+                    </Link>{' '}
+                    {!d.assignedAgentId && (
                       <Button
                         variant="secondary"
                         onClick={() =>
@@ -72,10 +79,6 @@ export default function Disputes() {
           </table>
         </div>
       )}
-      <p className="fr-muted">
-        La décision (remboursement, caution) se prend sur la fiche du litige, avec les preuves et les échanges
-        : API /admin/disputes/:id/decide.
-      </p>
     </>
   );
 }

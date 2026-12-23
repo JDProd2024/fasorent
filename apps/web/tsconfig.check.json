@@ -1,0 +1,6 @@
+{
+  "//": "Vérification de types autonome (turbo typecheck) : sans les types que next build régénère dans .next, pour ne pas lire un fichier en cours d'écriture ; next build vérifie lui-même les types des routes.",
+  "extends": "./tsconfig.json",
+  "include": ["src/**/*.ts", "src/**/*.tsx", "e2e/**/*.ts", "playwright.config.ts"],
+  "exclude": ["node_modules", ".next"]
+}
