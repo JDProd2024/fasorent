@@ -4,11 +4,11 @@ Source : `docs/tracabilite.csv` (Annexe A de FASORENT-SPEC-001). Statuts : **Tes
 
 | ID | Exigence | § | Modules | Lot | Test minimal | REC | Statut | Preuve |
 |---|---|---|---|---|---|---|---|---|
-| EX-01 | Inscription, connexion, OTP téléphone, sessions rotatives | §2, §8.1, §14.1 | Auth, Users, Verification | 1 | E2E inscription → OTP → connexion ; rejeu d'un jeton de rafraîchissement refusé | REC-001 | Conçu | schema.prisma : users |
-| EX-02 | MFA obligatoire pour les comptes sensibles | §14.1 | Auth, Permissions | 1 | Admin sans MFA refusé sur une route sensible | REC-026 | À faire |  |
-| EX-03 | RBAC + organisation + propriété, contrôlés côté serveur | §2 | Permissions | 1 | Accès à la ressource d'un autre utilisateur → 403 sur chaque route | REC-002 | À faire |  |
+| EX-01 | Inscription, connexion, OTP téléphone, sessions rotatives | §2, §8.1, §14.1 | Auth, Users, Verification | 1 | E2E inscription → OTP → connexion ; rejeu d'un jeton de rafraîchissement refusé | REC-001 | Testé | test/e2e/auth.e2e-spec.ts : parcours REC-001, OTP (essais, expiration, renvoi), rotation et rejeu du jeton, mot de passe oublié, verrouillage |
+| EX-02 | MFA obligatoire pour les comptes sensibles | §14.1 | Auth, Permissions | 1 | Admin sans MFA refusé sur une route sensible | REC-026 | Testé | test/e2e/access.e2e-spec.ts : rôle admin sans MFA → MFA_ENROLLMENT_REQUIRED ; connexion TOTP ; code rejoué refusé |
+| EX-03 | RBAC + organisation + propriété, contrôlés côté serveur | §2 | Permissions | 1 | Accès à la ressource d'un autre utilisateur → 403 sur chaque route | REC-002 | Testé | test/e2e/access.e2e-spec.ts : 401/403 par rôle, appartenance (non-membre → 404 pour ne pas révéler l'existence), propriété des sessions ; propriété des annonces et réservations aux lots 2-3 |
 | EX-04 | Un même compte locataire et propriétaire | §2 | Users | 1 | Un compte publie une annonce et en loue une autre | REC-002 | Conçu | schema.prisma : bookings (renter/owner) |
-| EX-05 | Rôles plateforme, dont Analyste | §9.3, A-05 | Permissions, Admin | 1 | Matrice rôle × permission testée de bout en bout | REC-002 | Conçu | schema.prisma : roles |
+| EX-05 | Rôles plateforme, dont Analyste | §9.3, A-05 | Permissions, Admin | 1 | Matrice rôle × permission testée de bout en bout | REC-002 | Testé | test/e2e/access.e2e-spec.ts : matrice des 7 rôles × permissions et MFA, depuis @fasorent/types |
 | EX-06 | Catégories administrables sans redéploiement | §3.2 | Categories, Admin | 2 | Créer une catégorie puis publier une annonce sans redéploiement | REC-003 | Conçu | schema.prisma : categories |
 | EX-07 | Attributs dynamiques typés | §3.3 | Attributes, Listings | 2 | Attribut obligatoire manquant → 422 ; filtre sur attribut filtrable | REC-003 | Conçu | schema.prisma : category_attributes |
 | EX-08 | Catégories traduites | §3.2, §10.5 | Categories | 2 | Catégorie en fr et en ; repli sur fr | REC-025 | Conçu | schema.prisma : category_translations |
@@ -51,14 +51,14 @@ Source : `docs/tracabilite.csv` (Annexe A de FASORENT-SPEC-001). Statuts : **Tes
 | EX-45 | Import/export CSV, rapports PDF | §9.1 | Analytics, Listings | 6 | Import de 100 annonces avec erreurs signalées ligne par ligne | REC-019 | À faire |  |
 | EX-46 | Abonnements et factures | §9.1, A-20 | Subscriptions | 6 | Prépaiement, expiration, facture numérotée | REC-019 | Conçu | schema.prisma : subscriptions |
 | EX-47 | Back-office complet | §9.2 | Admin | 7 | Parcours de chaque rôle administratif | REC-020 | À faire |  |
-| EX-48 | Journal d'administration | §9.4 | Audit | 7 | Chaque action admin journalisée et non modifiable | REC-020 | Conçu | schema.prisma : admin_actions (ajout seul) |
+| EX-48 | Journal d'administration | §9.4 | Audit | 7 | Chaque action admin journalisée et non modifiable | REC-020 | Conçu | admin_actions (ajout seul) écrit à chaque action admin du lot 1, avec justification ; écran back-office au lot 7 |
 | EX-49 | Statistiques réconciliées | §9.1, §15.4 | Analytics | 7 | Indicateurs financiers égaux au grand livre | REC-021 | À faire |  |
 | EX-50 | Site web responsive | §10.1 | apps/web | 8 | Parcours Playwright mobile et bureau | REC-022 | À faire |  |
 | EX-51 | Applications Android et iOS | §10.1 | apps/mobile | 8 | Builds installables ; parcours E2E | REC-023 / REC-024 | À faire |  |
 | EX-52 | Connexion instable | §10.1, A-26 | apps/mobile | 8 | Hors ligne : file d'envoi rejouée sans doublon | REC-023 | À faire |  |
 | EX-53 | Multi-pays, devises, langues | §1.3, §10.5 | Localization | 1 | Créer un pays et une devise sans modifier les montants historiques | REC-025 | Conçu | schema.prisma : countries |
 | EX-54 | Confidentialité et conservation | §14.2 | Verification, Media | 5 | Purge des documents d'identité à échéance | REC-026 | Conçu | schema.prisma : verification_documents.purgeAfter |
-| EX-55 | Sécurité applicative | §14.1 | transverse | 9 | Audit sans vulnérabilité critique ouverte | REC-026 | À faire |  |
+| EX-55 | Sécurité applicative | §14.1 | transverse | 9 | Audit sans vulnérabilité critique ouverte | REC-026 | À faire | Lot 1 : Argon2id, limites de débit, helmet, CORS restrictif, audit pnpm en CI ; audit externe au lot 9 |
 | EX-56 | Performance | §15.1 | transverse | 9 | LCP ≤ 2,5 s ; API P95 ≤ 500 ms | REC-027 | À faire |  |
 | EX-57 | Sauvegarde et restauration | §14.4 | infra | 9 | Restauration démontrée | REC-028 | À faire |  |
 | EX-58 | Documentation et livrables | §16.1 | — | 9 | Livrables remis et vérifiés | REC-029 | À faire |  |

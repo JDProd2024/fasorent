@@ -1,0 +1,19 @@
+{
+  "name": "@fasorent/types",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Codes d'erreur, rôles et permissions partagés entre l'API et les clients",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@fasorent/config": "workspace:*",
+    "typescript": "^5.9.3"
+  }
+}

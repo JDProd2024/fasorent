@@ -1,0 +1,28 @@
+{
+  "name": "fasorent",
+  "private": true,
+  "description": "FasoRent — place de marché de location multisectorielle (FASORENT-SPEC-001)",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2",
+    "turbo": "^2.5.8"
+  },
+  "pnpm": {
+    "overrides": {
+      "effect": "^3.22.1",
+      "deepmerge-ts": "^8.0.3"
+    },
+    "//": "Correctifs de sécurité sur des dépendances de la CLI Prisma (GHSA-7589-6fvf-x4pw et alerte deepmerge-ts) ; à retirer quand Prisma les intégrera."
+  }
+}

@@ -1,20 +1,61 @@
 {
   "name": "@fasorent/api",
-  "version": "1.0.0",
-  "description": "API FasoRent — schéma de données et migrations",
+  "version": "0.1.0",
+  "private": true,
+  "description": "API FasoRent (NestJS) — /api/v1",
+  "license": "UNLICENSED",
   "scripts": {
+    "build": "nest build",
+    "start": "node dist/main.js",
+    "dev": "nest start --watch",
+    "lint": "eslint src test",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm test:unit && pnpm test:e2e && pnpm test:db",
+    "test:unit": "jest --config jest.config.js --selectProjects unit",
+    "test:e2e": "jest --config jest.config.js --selectProjects e2e --runInBand",
+    "test:db": "node --test test/db/*.test.mjs",
+    "openapi": "node dist/scripts/export-openapi.js",
+    "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:validate": "prisma validate",
     "db:drift": "prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url $SHADOW_DATABASE_URL --exit-code",
-    "test:db": "node --test test/db/*.test.mjs"
-  },
-  "license": "UNLICENSED",
-  "devDependencies": {
-    "prisma": "^6.19.3"
+    "db:seed": "node dist/scripts/seed.js",
+    "admin:grant-role": "node dist/scripts/grant-role.js"
   },
   "dependencies": {
-    "@prisma/client": "^6.19.3"
+    "@fasorent/types": "workspace:*",
+    "@nestjs/common": "^11.1.6",
+    "@nestjs/core": "^11.1.6",
+    "@nestjs/platform-express": "^11.1.6",
+    "@nestjs/swagger": "^11.2.0",
+    "@nestjs/throttler": "^6.4.0",
+    "@prisma/client": "^6.19.3",
+    "argon2": "^0.44.0",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.2",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "libphonenumber-js": "^1.12.24",
+    "otplib": "^12.0.1",
+    "prisma": "^6.19.3",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.1.12"
   },
-  "private": true
+  "devDependencies": {
+    "@fasorent/config": "workspace:*",
+    "@nestjs/cli": "^11.0.10",
+    "@nestjs/testing": "^11.1.6",
+    "@types/express": "^5.0.3",
+    "@types/jest": "^30.0.0",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^22.18.10",
+    "@types/supertest": "^6.0.3",
+    "eslint": "^9.37.0",
+    "jest": "^30.2.0",
+    "supertest": "^7.1.4",
+    "ts-jest": "^29.4.5",
+    "typescript": "^5.9.3"
+  }
 }

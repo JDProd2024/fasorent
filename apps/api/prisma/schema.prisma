@@ -67,20 +67,24 @@ enum UserStatus {
 }
 
 model User {
-  id              String     @id @default(uuid(7)) @db.Uuid
-  phone           String     @unique // E.164
-  email           String?    @unique
-  passwordHash    String // Argon2id
-  status          UserStatus @default(ACTIVE)
-  phoneVerifiedAt DateTime?  @db.Timestamptz(3)
-  emailVerifiedAt DateTime?  @db.Timestamptz(3)
-  mfaSecretEnc    String? // TOTP chiffré, obligatoire pour rôles admin/finance
-  locale          String     @default("fr")
-  countryCode     String     @db.Char(2)
-  lastLoginAt     DateTime?  @db.Timestamptz(3)
-  createdAt       DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime   @updatedAt @db.Timestamptz(3)
-  deletedAt       DateTime?  @db.Timestamptz(3)
+  id               String     @id @default(uuid(7)) @db.Uuid
+  phone            String     @unique // E.164
+  email            String?    @unique
+  passwordHash     String // Argon2id
+  status           UserStatus @default(ACTIVE)
+  phoneVerifiedAt  DateTime?  @db.Timestamptz(3)
+  emailVerifiedAt  DateTime?  @db.Timestamptz(3)
+  mfaSecretEnc     String? // TOTP chiffré (AES-256-GCM), obligatoire pour rôles admin/finance
+  mfaEnabledAt     DateTime?  @db.Timestamptz(3) // MFA active seulement après confirmation d'un code
+  mfaLastStep      Int? // dernier pas TOTP accepté : un même code ne sert qu'une fois
+  failedLoginCount Int        @default(0)
+  lockedUntil      DateTime?  @db.Timestamptz(3) // verrouillage temporaire après échecs répétés
+  locale           String     @default("fr")
+  countryCode      String     @db.Char(2)
+  lastLoginAt      DateTime?  @db.Timestamptz(3)
+  createdAt        DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @db.Timestamptz(3)
+  deletedAt        DateTime?  @db.Timestamptz(3)
 
   country Country @relation(fields: [countryCode], references: [code])
 
@@ -137,6 +141,7 @@ model User {
   auditLogs                  AuditLog[]
   systemSettings             SystemSetting[]
   idempotencyKeys            IdempotencyKey[]
+  otpChallenges              OtpChallenge[]
 
   @@map("users")
 }
@@ -163,14 +168,39 @@ model Session {
   rotatedFromId    String?   @db.Uuid
   userAgent        String?
   ip               String?
+  mfaVerifiedAt    DateTime? @db.Timestamptz(3) // session ouverte avec second facteur
   expiresAt        DateTime  @db.Timestamptz(3)
   revokedAt        DateTime? @db.Timestamptz(3)
+  revokedReason    String?
   createdAt        DateTime  @default(now()) @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id])
 
   @@index([userId])
   @@map("sessions")
+}
+
+enum OtpPurpose {
+  PHONE_VERIFICATION
+  PASSWORD_RESET
+}
+
+// Codes à usage unique envoyés par SMS. Seule l'empreinte HMAC du code est conservée.
+model OtpChallenge {
+  id         String     @id @default(uuid(7)) @db.Uuid
+  userId     String     @db.Uuid
+  purpose    OtpPurpose
+  phone      String // numéro auquel le code a été envoyé (E.164)
+  codeHash   String     @db.Char(64)
+  attempts   Int        @default(0)
+  expiresAt  DateTime   @db.Timestamptz(3)
+  consumedAt DateTime?  @db.Timestamptz(3)
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, purpose, createdAt])
+  @@map("otp_challenges")
 }
 
 model PushDevice {
