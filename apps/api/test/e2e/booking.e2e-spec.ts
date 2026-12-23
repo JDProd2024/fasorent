@@ -323,8 +323,9 @@ describe('REC-013 / REC-014 · contrat, remise et restitution', () => {
     const id = await publishedListing(ctx, owner, cat, { price: 10_000, deposit: 50_000 });
     const b = await book(ctx, renter, {
       items: [{ listingId: id }],
-      startsAt: day(0, 23),
-      endsAt: day(1, 23),
+      // Demain : un créneau « aujourd'hui à 23 h » serait déjà passé si la suite tourne après 23 h UTC.
+      startsAt: day(1, 8),
+      endsAt: day(2, 8),
       paymentMethod: 'DIRECT',
     }).expect(201);
     const bid = b.body.id;
