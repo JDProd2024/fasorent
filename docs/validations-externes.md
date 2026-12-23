@@ -1,0 +1,72 @@
+# Validations externes attendues
+
+Ce que l'équipe technique ne peut pas trancher seule. Pour chaque point : qui doit le valider, ce que le code fait en attendant, et ce qui reste bloqué. Mis à jour le 23 décembre 2026.
+
+Légende de l'état du code : **Prêt** = le code applique déjà la proposition par défaut, la décision ne change qu'un réglage ; **Garde-fou** = le code refuse la fonction tant que la décision n'est pas prise ; **Bloqué** = rien ne peut partir en production sans elle.
+
+## 1. Juriste (droit burkinabè, OHADA, UEMOA)
+
+| Réf. | Question à trancher | En attendant, le code… | État | Bloque |
+|---|---|---|---|---|
+| A-13 | FasoRent peut-il encaisser puis reverser l'argent des locataires ? Sans agrément d'établissement de paiement (BCEAO), non (§14.3). Valider le schéma « prestataire agréé + paiement fractionné, FasoRent ne touche que sa commission ». | n'a aucun compte de fonds de tiers ; le grand livre trace des flux tenus par le prestataire | Bloqué | Mise en production des paiements (lot 4), EX-35 |
+| A-17 | Le terme « Wallet » peut-il être utilisé ? Risque de qualification en monnaie électronique. | affiche « Revenus », simple vue du grand livre, aucun solde dépensable | Prêt | — |
+| A-14 | Régime de la caution : qui la détient, dans quel délai la restituer, retenues admises et preuves exigées. | trace la caution déclarée, sa retenue motivée et sa restitution ; aucun encaissement par FasoRent | Garde-fou | Encaissement de cautions en ligne |
+| A-02 | Liste fermée des catégories interdites et réglementées (drones et autorisation ANAC, véhicules, produits sanitaires, armes…). | refuse les catégories interdites ; garde les réglementées fermées (drapeau `catalog.regulated_categories`) ; « Drones » marqué réglementé par précaution | Garde-fou | Ouverture des catégories réglementées |
+| A-22 | Niveau de signature électronique exigé pour les contrats de location (loi n° 045-2009/AN sur les services et transactions électroniques). Une acceptation horodatée avec code OTP et empreinte du contrat suffit-elle ? | signe par OTP SMS, horodate, conserve l'empreinte SHA-256 du document | Prêt | Valeur probante des contrats |
+| §7.1 | Modèles de contrat de location par famille de catégories, clauses de responsabilité, assurance, état des lieux. | génère le contrat depuis un modèle versionné, aux clauses neutres marquées « à valider » | Bloqué | Jalon « modèles de contrat validés » |
+| A-11 | Textes des trois politiques d'annulation (souple, modérée, stricte) au regard du droit de la consommation. | applique les barèmes par défaut, versionnés et figés à la réservation | Prêt | Textes publics |
+| A-12 | Pénalité de retard (clause pénale) : montant et plafond admissibles. | calcule tarif journalier × jours de retard, plafonné ; montant proposé, jamais prélevé sans accord ou décision de litige | Prêt | — |
+| A-21 | Obligations KYC et LBC-FT (directive UEMOA, CENTIF) : seuils d'identification, conservation, déclarations. | exige le téléphone pour tous et l'identité pour publier ; seuil de montant réglable, fixé par défaut à 500 000 F CFA | Prêt | Seuils définitifs |
+| A-23 | Masquage des numéros avant confirmation de la réservation. | masque numéros et courriels dans les messages avant confirmation | Prêt | — |
+| A-24 | Avis : modération, droit de réponse, diffamation, retrait. | publie en double aveugle ; avis signalables et retirables par la modération, avec motif | Prêt | — |
+| A-25 | Contrat avec les partenaires de livraison et responsabilité en cas de perte. | traite le partenaire comme un compte à rôle, preuves de remise photographiées | Prêt | Ouverture de la livraison partenaire |
+| §14.2 | Données personnelles (loi n° 001-2021/AN) : déclaration ou autorisation auprès de la CIL, durées de conservation (pièces d'identité, messages, journaux), transfert hors du pays selon l'hébergeur. | purge les documents d'identité à échéance, chiffre les pièces, journalise les accès | Bloqué | Jalon « conformité CIL », choix de l'hébergeur |
+| §16 | CGU, CGV, politique de confidentialité, charte de modération, mentions légales. | sert des textes versionnés ; l'acceptation est horodatée à l'inscription | Bloqué | Mise en production |
+| — | Statut de FasoRent (intermédiaire, hébergeur de contenus) et sa responsabilité sur les annonces et les biens. | — | Bloqué | Mise en production |
+
+## 2. Fiscaliste et expert-comptable
+
+| Réf. | Question à trancher | En attendant, le code… | État | Bloque |
+|---|---|---|---|---|
+| A-18 | TVA et autres taxes : sur la commission, sur les frais de service, sur la location ; redevable ; retenues à la source éventuelles sur les loyers. | a un moteur de taxes désactivé (taux 0, aucune ligne de taxe émise) | Garde-fou | Facturation définitive |
+| A-15, A-16 | Facturation de la commission : qui la paie, mentions obligatoires, numérotation, éventuelle facture certifiée ; commission en paiement direct facturée chaque mois. | émet des factures numérotées sans trou, par série, figées à l'émission | Prêt | Mentions légales des factures |
+| §6.5 | Correspondance entre le grand livre et le plan SYSCOHADA ; exports attendus par le cabinet. | tient un grand livre en partie double, immuable, avec comptes nommés ; export CSV | Prêt | Plan de comptes définitif |
+| A-20 | Facturation des abonnements professionnels prépayés. | facture chaque période prépayée | Prêt | — |
+
+## 3. Commanditaire (décisions métier)
+
+| Réf. | Décision | Valeur appliquée par défaut |
+|---|---|---|
+| Annexe B étape 7 | Feu vert écrit pour les lots livrés | donné en conversation le 23 décembre 2026, à confirmer par écrit |
+| A-01 | Périmètre du lancement commercial | lots 1 à 5, web et Android ; iOS et espace pro complet en seconde vague |
+| §18.1, A-15 | Taux de commission et de frais de service par catégorie | 10 % propriétaire, 5 % frais de service locataire, réglables par catégorie et versionnés |
+| A-09 | Délais | blocage 15 min, acceptation 24 h, paiement 2 h ; réglables par catégorie |
+| A-21 | Seuil de montant déclenchant la vérification d'identité du locataire | 500 000 F CFA |
+| A-03, A-04, A-07, A-08, A-10, A-19 | Unités, panier, granularité, priorité des tarifs, états, devises | appliqués comme proposé dans le doc d'ambiguïtés |
+| A-26, A-27 | Hors ligne, langues nationales | cache et file d'envoi ; français seul au lancement |
+| A-28 | Disponibilité et reprise | 99,5 % par mois, RPO 1 h, RTO 4 h, à confirmer avec l'hébergeur |
+
+## 4. Prestataires : choix, contrats et clés d'accès
+
+Aucun n'est branché en production : chaque intégration passe par une interface, avec un adaptateur de test. Staging et production refusent de démarrer avec un adaptateur simulé.
+
+| Besoin | Proposition (voir `docs/prestataires.md`) | Ce qu'il faut fournir |
+|---|---|---|
+| Paiement Mobile Money et cartes | questionnaire à CinetPay, Ligdicash, PayDunya, pawaPay ; un principal, un de secours | contrat, compte marchand, clés sandbox puis production, secret de webhook |
+| SMS | agrégateur local ou international avec identifiant d'expéditeur enregistré | contrat, clé, enregistrement du nom d'expéditeur auprès des opérateurs |
+| Vérification d'identité | Smile ID, revue manuelle en secours | contrat, clés |
+| Stockage des médias | Cloudflare R2 (pas de frais de sortie) | compte, bucket, clés, domaine du CDN |
+| Antivirus | clamd auto-hébergé à côté de l'API | rien à contracter |
+| Hébergement | à choisir après mesure de latence depuis Ouagadougou et avis sur la résidence des données | compte, région |
+| E-mail transactionnel et push | fournisseur d'e-mail ; Firebase Cloud Messaging et APNs | comptes, clés |
+
+## 5. Comptes et autorisations administratives
+
+| Démarche | Pour |
+|---|---|
+| Compte Apple Developer de l'entreprise (numéro D-U-N-S requis) | publication iOS |
+| Compte Google Play Console | publication Android |
+| Agrément BCEAO, ou contrat avec un établissement agréé (A-13) | paiements |
+| Déclaration ou autorisation CIL | données personnelles |
+| Enregistrement du nom d'expéditeur SMS | SMS de vérification |
+| Audit de sécurité externe (§14.1, EX-55) | réception du lot 9 |

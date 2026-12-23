@@ -53,5 +53,6 @@ DATABASE_URL=postgresql://fasorent:fasorent@localhost:5432/fasorent_test pnpm te
 
 ## Documents
 
+- [Validations externes attendues (juriste, fiscal, commanditaire, prestataires)](docs/validations-externes.md)
 - [Matrice de traçabilité](docs/tracabilite.md) · [Comparatif des prestataires](docs/prestataires.md) · [Plan, risques et budget](docs/plan.md)
 - Décisions d'architecture : [`docs/adr`](docs/adr)
