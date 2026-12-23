@@ -15,7 +15,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { requestMeta } from '../common/request-context';
 import { AuthContext, AuthedRequest, CurrentAuth } from '../auth/decorators';
 import { RequireVerifiedPhone } from '../rbac/decorators';
-import { AddMemberDto, CreateOrganizationDto, UpdateMemberDto } from './dto';
+import { AddMemberDto, AgencyDto, UpdateAgencyDto, CreateOrganizationDto, UpdateMemberDto } from './dto';
 import { OrganizationsService } from './organizations.service';
 
 const uuid = new ParseUUIDPipe({ version: '7' });
@@ -70,7 +70,7 @@ export class OrganizationsController {
     @Body() dto: UpdateMemberDto,
     @Req() req: AuthedRequest,
   ) {
-    return this.orgs.updateMember(auth, id, userId, dto.role, requestMeta(req));
+    return this.orgs.updateMember(auth, id, userId, dto.role, requestMeta(req), dto.agencyId);
   }
 
   @Delete(':id/members/:userId')
@@ -82,5 +82,41 @@ export class OrganizationsController {
     @Req() req: AuthedRequest,
   ) {
     await this.orgs.removeMember(auth, id, userId, requestMeta(req));
+  }
+
+  @Get(':id/agencies')
+  agencies(@CurrentAuth() auth: AuthContext, @Param('id', uuid) id: string) {
+    return this.orgs.agencies(auth, id);
+  }
+
+  @Post(':id/agencies')
+  createAgency(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Body() dto: AgencyDto,
+    @Req() req: AuthedRequest,
+  ) {
+    return this.orgs.createAgency(auth, id, dto, requestMeta(req));
+  }
+
+  @Patch(':id/agencies/:agencyId')
+  updateAgency(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Param('agencyId', uuid) agencyId: string,
+    @Body() dto: UpdateAgencyDto,
+  ) {
+    return this.orgs.updateAgency(auth, id, agencyId, dto);
+  }
+
+  @Delete(':id/agencies/:agencyId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async removeAgency(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', uuid) id: string,
+    @Param('agencyId', uuid) agencyId: string,
+    @Req() req: AuthedRequest,
+  ) {
+    await this.orgs.removeAgency(auth, id, agencyId, requestMeta(req));
   }
 }

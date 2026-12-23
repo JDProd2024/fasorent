@@ -2,7 +2,7 @@
 
 Place de marché de location multisectorielle au Burkina Faso (cahier des charges FASORENT-SPEC-001, V1.0).
 
-État : lots 1 à 5 livrés (**Fondations**, **Catalogue**, **Location**, **Finances**, **Confiance** ; notes [`lot1`](docs/lot1.md), [`lot2`](docs/lot2.md), [`lot3`](docs/lot3.md), [`lot4`](docs/lot4.md), [`lot5`](docs/lot5.md)). Paiements sur prestataire simulé en attendant A-13.
+État : lots 1 à 7 livrés côté API (**Fondations**, **Catalogue**, **Location**, **Finances**, **Confiance**, **Espace pro et administration** ; notes [`lot1`](docs/lot1.md), [`lot2`](docs/lot2.md), [`lot3`](docs/lot3.md), [`lot4`](docs/lot4.md), [`lot5`](docs/lot5.md), [`lot6-7`](docs/lot6-7.md)). Paiements sur prestataire simulé en attendant A-13. Points à faire valider : [`docs/validations-externes.md`](docs/validations-externes.md).
 
 ## Structure
 
@@ -48,7 +48,7 @@ DATABASE_URL=postgresql://fasorent:fasorent@localhost:5432/fasorent_test pnpm te
 ```
 
 - `test:unit` : tests unitaires ;
-- `test:e2e` : parcours HTTP complets sur une vraie base (REC-001 à REC-018) ;
+- `test:e2e` : parcours HTTP complets sur une vraie base (REC-001 à REC-021) ;
 - `test:db` : garanties portées par PostgreSQL (double réservation, grand livre, commissions).
 
 ## Documents

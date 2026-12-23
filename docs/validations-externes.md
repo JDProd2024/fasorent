@@ -31,7 +31,7 @@ Légende de l'état du code : **Prêt** = le code applique déjà la proposition
 | A-18 | TVA et autres taxes : sur la commission, sur les frais de service, sur la location ; redevable ; retenues à la source éventuelles sur les loyers. | a un moteur de taxes désactivé (taux 0, aucune ligne de taxe émise) | Garde-fou | Facturation définitive |
 | A-15, A-16 | Facturation de la commission : qui la paie, mentions obligatoires, numérotation, éventuelle facture certifiée ; commission en paiement direct facturée chaque mois. | émet des factures numérotées sans trou, par série, figées à l'émission | Prêt | Mentions légales des factures |
 | §6.5 | Correspondance entre le grand livre et le plan SYSCOHADA ; exports attendus par le cabinet. | tient un grand livre en partie double, immuable, avec comptes nommés ; export CSV | Prêt | Plan de comptes définitif |
-| A-20 | Facturation des abonnements professionnels prépayés. | facture chaque période prépayée | Prêt | — |
+| A-20 | Facturation des abonnements professionnels prépayés et du sponsoring : mentions obligatoires, TVA, facture certifiée éventuelle (FNE/SECeF). | émet une facture PDF par période prépayée et par mise en avant, série « FR-année-000001 », sans trou, figée à l'émission ; TVA 0 en attendant A-18 | Prêt | Mentions légales des factures |
 
 ## 3. Commanditaire (décisions métier)
 
@@ -47,6 +47,10 @@ Légende de l'état du code : **Prêt** = le code applique déjà la proposition
 | §8.3, §8.4 | Délais d'avis et de litige | avis : 14 jours après la fin de la location ; litige : 7 jours après la fin |
 | §8.2 | Limites anti-spam de la messagerie | 20 nouvelles conversations par jour, 20 messages par minute |
 | §8.2 | Canaux par événement (SMS payants) | SMS pour ce qui demande une action rapide (nouvelle réservation, confirmation, annulation, retard, litige, remboursement, versement) ; chacun peut couper un canal |
+| A-20 | Prix des abonnements | Pro mensuel 15 000 F, Pro annuel 150 000 F, Agence mensuel 40 000 F (seed, modifiables en base) |
+| A-20 | Offre gratuite d'une organisation sans abonnement | 10 annonces actives ; au-delà, PLAN_LIMIT_REACHED |
+| §4.1 | Tarif et règles du sponsoring | 1 000 F/jour en tête de recherche, 2 000 F accueil, 750 F catégorie ; au plus 3 annonces sponsorisées en tête de la première page, uniquement si elles répondent à la recherche, toujours marquées |
+| §9.1 | Import CSV | 1 000 lignes par fichier, annonces créées en brouillon (la modération reste obligatoire) |
 | A-28 | Disponibilité et reprise | 99,5 % par mois, RPO 1 h, RTO 4 h, à confirmer avec l'hébergeur |
 
 ## 4. Prestataires : choix, contrats et clés d'accès

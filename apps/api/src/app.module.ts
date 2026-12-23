@@ -9,6 +9,7 @@ import { FinanceModule } from './finance/finance.module';
 import { MessagingModule } from './messaging/messaging.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { TrustModule } from './trust/trust.module';
+import { ProModule } from './pro/pro.module';
 import { ListingsModule } from './listings/listings.module';
 import { MediaModule } from './media/media.module';
 import { SearchModule } from './search/search.module';
@@ -53,6 +54,7 @@ import { UsersModule } from './users/users.module';
     MessagingModule,
     NotificationsModule,
     TrustModule,
+    ProModule,
   ],
   controllers: [HealthController],
   providers: [

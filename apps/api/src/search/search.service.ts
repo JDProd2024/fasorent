@@ -115,9 +115,24 @@ export class SearchService {
         LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`),
       this.prisma.$queryRaw<{ n: bigint }[]>(sql`SELECT count(*) AS n FROM listings l WHERE ${filter}`),
     ]);
+    // §4.1 : en tête de la première page, au plus 3 annonces sponsorisées qui répondent à la même
+    // recherche, toujours marquées comme telles et jamais répétées dans les résultats ordinaires.
+    const sponsoredRows =
+      page === 1
+        ? await this.prisma.$queryRaw<{ id: string; distance_m: number | null }[]>(sql`
+            SELECT DISTINCT ON (l.id) l.id, ${point ? sql`ST_Distance(l.location, ${point})` : sql`NULL::float8`} AS distance_m
+            FROM listings l JOIN sponsored_listings s ON s."listingId" = l.id
+            WHERE ${filter} AND s."isActive" AND s.placement = 'search_top' AND s."startsAt" <= now() AND s."endsAt" > now()
+            LIMIT 3`)
+        : [];
+    const sponsoredIds = new Set(sponsoredRows.map((r) => r.id));
+    const all = [
+      ...sponsoredRows.map((r) => ({ ...r, sponsored: true })),
+      ...rows.filter((r) => !sponsoredIds.has(r.id)).map((r) => ({ ...r, sponsored: false })),
+    ];
 
     const details = await this.prisma.listing.findMany({
-      where: { id: { in: rows.map((r) => r.id) } },
+      where: { id: { in: all.map((r) => r.id) } },
       include: {
         listingAttributes: true,
         listingMedia: { include: { media: true }, orderBy: { position: 'asc' } },
@@ -128,11 +143,10 @@ export class SearchService {
     });
     const byId = new Map(details.map((d) => [d.id, d]));
     const items = await Promise.all(
-      rows.map(async (r) => ({
+      all.map(async (r) => ({
         ...(await this.listings.render(byId.get(r.id)!, 'public', locale, true)),
         distanceKm: r.distance_m === null ? null : Math.round(Number(r.distance_m) / 100) / 10,
-        // §4.1 : les contenus sponsorisés seront marqués ici (lot 8), jamais mélangés sans mention.
-        sponsored: false,
+        sponsored: r.sponsored,
       })),
     );
     return { items, page, pageSize, total: Number(total[0]?.n ?? 0) };

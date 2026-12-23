@@ -92,6 +92,7 @@ export class OrganizationsService {
   async addMember(auth: AuthContext, orgId: string, dto: AddMemberDto, meta: RequestMeta) {
     const myRole = await this.assertCapability(auth, orgId, OrgCapability.MANAGE_MEMBERS);
     this.assertCanGrant(myRole, dto.role);
+    if (dto.agencyId) await this.agency(orgId, dto.agencyId);
     const { e164 } = parsePhone(dto.phone);
     const target = await this.prisma.user.findUnique({
       where: { phone: e164 },
@@ -108,8 +109,20 @@ export class OrganizationsService {
         throw ApiError.conflict(ErrorCode.CONFLICT, 'Déjà membre de cette organisation');
       const member = await tx.organizationMember.upsert({
         where: { organizationId_userId: { organizationId: orgId, userId: target.id } },
-        update: { role: dto.role, removedAt: null, invitedById: auth.userId, joinedAt: new Date() },
-        create: { organizationId: orgId, userId: target.id, role: dto.role, invitedById: auth.userId },
+        update: {
+          role: dto.role,
+          agencyId: dto.agencyId ?? null,
+          removedAt: null,
+          invitedById: auth.userId,
+          joinedAt: new Date(),
+        },
+        create: {
+          organizationId: orgId,
+          userId: target.id,
+          role: dto.role,
+          agencyId: dto.agencyId,
+          invitedById: auth.userId,
+        },
         select: MEMBER_SELECT,
       });
       await this.audit.log(
@@ -127,8 +140,16 @@ export class OrganizationsService {
     });
   }
 
-  async updateMember(auth: AuthContext, orgId: string, userId: string, role: OrgRole, meta: RequestMeta) {
+  async updateMember(
+    auth: AuthContext,
+    orgId: string,
+    userId: string,
+    role: OrgRole,
+    meta: RequestMeta,
+    agencyId?: string | null,
+  ) {
     const myRole = await this.assertCapability(auth, orgId, OrgCapability.MANAGE_MEMBERS);
+    if (agencyId) await this.agency(orgId, agencyId);
     return this.prisma.$transaction(async (tx) => {
       const member = await this.activeMember(tx, orgId, userId);
       this.assertCanGrant(myRole, member.role);
@@ -136,7 +157,7 @@ export class OrganizationsService {
       if (member.role === OrgRole.OWNER && role !== OrgRole.OWNER) await this.assertNotLastOwner(tx, orgId);
       const updated = await tx.organizationMember.update({
         where: { organizationId_userId: { organizationId: orgId, userId } },
-        data: { role },
+        data: { role, ...(agencyId !== undefined ? { agencyId } : {}) },
         select: MEMBER_SELECT,
       });
       await this.audit.log(
@@ -145,7 +166,7 @@ export class OrganizationsService {
           actorUserId: auth.userId,
           resourceType: 'organization',
           resourceId: orgId,
-          metadata: { userId, from: member.role, to: role },
+          metadata: { userId, from: member.role, to: role, agencyId },
         },
         meta,
         tx,
@@ -194,6 +215,16 @@ export class OrganizationsService {
     capability: OrgCapability,
     platformOverride?: Permission,
   ): Promise<OrgRole | null> {
+    return (await this.access(auth, orgId, capability, platformOverride)).role;
+  }
+
+  /** Rôle et agence de rattachement (null : toute l'organisation). Mêmes refus qu'assertCapability. */
+  async access(
+    auth: AuthContext,
+    orgId: string,
+    capability: OrgCapability,
+    platformOverride?: Permission,
+  ): Promise<{ role: OrgRole | null; agencyId: string | null }> {
     const org = await this.prisma.organization.findFirst({
       where: { id: orgId, deletedAt: null },
       select: { id: true },
@@ -201,20 +232,114 @@ export class OrganizationsService {
     const member = org
       ? await this.prisma.organizationMember.findFirst({
           where: { organizationId: orgId, userId: auth.userId, removedAt: null },
-          select: { role: true },
+          select: { role: true, agencyId: true },
         })
       : null;
     if (member) {
-      if (ORG_ROLE_CAPABILITIES[member.role].includes(capability)) return member.role;
+      if (ORG_ROLE_CAPABILITIES[member.role].includes(capability)) return member;
       throw ApiError.forbidden(ErrorCode.FORBIDDEN, 'Votre rôle dans cette organisation ne le permet pas');
     }
     if (org && platformOverride) {
       const access = await this.rbac.access(auth.userId);
       const r = this.rbac.check(access, platformOverride, auth.mfa);
-      if (r === 'granted') return null;
+      if (r === 'granted') return { role: null, agencyId: null };
       if (r === 'mfa') throw ApiError.forbidden(ErrorCode.MFA_REQUIRED, 'Second facteur requis');
     }
     throw ApiError.notFound('Organisation introuvable');
+  }
+
+  /**
+   * Membre rattaché à une agence (§9.1) : il n'agit que sur les ressources de son agence.
+   * Renvoie l'agence à appliquer (celle du membre, ou celle demandée pour un membre non restreint).
+   */
+  async assertAgency(
+    auth: AuthContext,
+    orgId: string,
+    capability: OrgCapability,
+    agencyId: string | null | undefined,
+  ): Promise<{ role: OrgRole | null; agencyId: string | null }> {
+    const a = await this.access(auth, orgId, capability);
+    if (a.agencyId && agencyId !== undefined && agencyId !== a.agencyId)
+      throw ApiError.forbidden(ErrorCode.FORBIDDEN, 'Hors du périmètre de votre agence');
+    return { role: a.role, agencyId: a.agencyId ?? agencyId ?? null };
+  }
+
+  // ─────────────────────────── agences ───────────────────────────
+
+  async agencies(auth: AuthContext, orgId: string) {
+    await this.assertCapability(auth, orgId, OrgCapability.VIEW);
+    return this.prisma.agency.findMany({
+      where: { organizationId: orgId, deletedAt: null },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  async createAgency(
+    auth: AuthContext,
+    orgId: string,
+    dto: { name: string; city?: string; address?: string },
+    meta: RequestMeta,
+  ) {
+    await this.assertCapability(auth, orgId, OrgCapability.MANAGE_SETTINGS);
+    const a = await this.prisma.agency.create({ data: { organizationId: orgId, ...dto } });
+    await this.audit.log(
+      {
+        event: 'organization.agency_created',
+        actorUserId: auth.userId,
+        resourceType: 'organization',
+        resourceId: orgId,
+        metadata: { agencyId: a.id },
+      },
+      meta,
+    );
+    return a;
+  }
+
+  async updateAgency(
+    auth: AuthContext,
+    orgId: string,
+    agencyId: string,
+    dto: { name?: string; city?: string; address?: string },
+  ) {
+    await this.assertCapability(auth, orgId, OrgCapability.MANAGE_SETTINGS);
+    await this.agency(orgId, agencyId);
+    return this.prisma.agency.update({ where: { id: agencyId }, data: dto });
+  }
+
+  async removeAgency(auth: AuthContext, orgId: string, agencyId: string, meta: RequestMeta): Promise<void> {
+    await this.assertCapability(auth, orgId, OrgCapability.MANAGE_SETTINGS);
+    await this.agency(orgId, agencyId);
+    const busy = await this.prisma.listing.count({
+      where: { agencyId, deletedAt: null, status: { notIn: ['ARCHIVED'] } },
+    });
+    if (busy)
+      throw ApiError.conflict(ErrorCode.CONFLICT, 'Agence encore utilisée par des annonces', {
+        listings: busy,
+      });
+    await this.prisma.$transaction([
+      this.prisma.organizationMember.updateMany({ where: { agencyId }, data: { agencyId: null } }),
+      this.prisma.agency.update({ where: { id: agencyId }, data: { deletedAt: new Date() } }),
+    ]);
+    await this.audit.log(
+      {
+        event: 'organization.agency_removed',
+        actorUserId: auth.userId,
+        resourceType: 'organization',
+        resourceId: orgId,
+        metadata: { agencyId },
+      },
+      meta,
+    );
+  }
+
+  /** Agence active de l'organisation, 422 sinon. */
+  async agency(orgId: string, agencyId: string) {
+    const a = await this.prisma.agency.findFirst({
+      where: { id: agencyId, organizationId: orgId, deletedAt: null },
+    });
+    if (!a)
+      throw ApiError.unprocessable(ErrorCode.VALIDATION_FAILED, 'Agence inconnue dans cette organisation');
+    return a;
   }
 
   /** Seul un propriétaire attribue ou modifie le rôle OWNER. */

@@ -480,8 +480,13 @@ export class BookingsService {
   async list(auth: AuthContext, q: BookingsQuery) {
     let where: Prisma.BookingWhereInput;
     if (q.organizationId) {
-      await this.orgs.assertCapability(auth, q.organizationId, OrgCapability.MANAGE_BOOKINGS);
-      where = { organizationId: q.organizationId };
+      const scope = await this.orgs.access(auth, q.organizationId, OrgCapability.MANAGE_BOOKINGS);
+      where = scope.agencyId
+        ? {
+            organizationId: q.organizationId,
+            bookingItems: { every: { listing: { agencyId: scope.agencyId } } },
+          }
+        : { organizationId: q.organizationId };
     } else
       where =
         q.as === 'owner' ? { ownerUserId: auth.userId, organizationId: null } : { renterUserId: auth.userId };
@@ -547,7 +552,10 @@ export class BookingsService {
     if (booking) {
       if (booking.renterUserId === auth.userId) return { booking, role: 'renter' };
       if (booking.ownerUserId === auth.userId && !booking.organizationId) return { booking, role: 'owner' };
-      if (booking.organizationId && (await this.canManageOrg(auth.userId, booking.organizationId)))
+      if (
+        booking.organizationId &&
+        (await this.canManageOrg(auth.userId, booking.organizationId, booking.id))
+      )
         return { booking, role: 'owner' };
     }
     throw ApiError.notFound('Réservation introuvable');
@@ -1058,11 +1066,20 @@ export class BookingsService {
     );
   }
 
-  private async canManageOrg(userId: string, organizationId: string): Promise<boolean> {
+  private async canManageOrg(userId: string, organizationId: string, bookingId?: string): Promise<boolean> {
     const m = await this.prisma.organizationMember.findFirst({
       where: { userId, organizationId, removedAt: null },
     });
-    return !!m && ['OWNER', 'MANAGER', 'AGENT'].includes(m.role);
+    if (!m || !['OWNER', 'MANAGER', 'AGENT'].includes(m.role)) return false;
+    if (!m.agencyId || !bookingId) return true;
+    // Membre rattaché à une agence : seulement les réservations des annonces de son agence.
+    const outside = await this.prisma.bookingItem.count({
+      where: { bookingId, listing: { agencyId: { not: m.agencyId } } },
+    });
+    const unassigned = await this.prisma.bookingItem.count({
+      where: { bookingId, listing: { agencyId: null } },
+    });
+    return outside + unassigned === 0;
   }
 
   async canReadAll(auth: AuthContext): Promise<boolean> {

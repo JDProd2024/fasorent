@@ -45,6 +45,59 @@ export class PaymentsService {
     bookings.onCancelled((bookingId) => this.refundCancellation(bookingId));
   }
 
+  private readonly invoiceHooks: ((tx: Tx, t: PaymentTransaction) => Promise<void>)[] = [];
+
+  /** Facture payée (abonnement, sponsoring) : effet métier dans la transaction de confirmation. */
+  onInvoicePaid(hook: (tx: Tx, t: PaymentTransaction) => Promise<void>): void {
+    this.invoiceHooks.push(hook);
+  }
+
+  /** Paiement d'une facture émise par la plateforme, par le prestataire (mêmes garanties que la location). */
+  async initiateInvoice(auth: AuthContext, invoiceId: string, idemKey: string | undefined) {
+    return this.idem.run(idemKey, auth.userId, `POST /invoices/${invoiceId}/pay`, {}, async () => {
+      const inv = await this.prisma.invoice.findUnique({ where: { id: invoiceId } });
+      if (!inv) throw ApiError.notFound('Facture introuvable');
+      if (inv.status !== 'ISSUED')
+        throw ApiError.conflict(ErrorCode.PAYMENT_NOT_ALLOWED, `Facture à l’état ${inv.status}`);
+      const purpose =
+        inv.kind === 'SPONSORING' ? 'SPONSORING' : inv.kind === 'SUBSCRIPTION' ? 'SUBSCRIPTION' : null;
+      if (!purpose)
+        throw ApiError.unprocessable(ErrorCode.PAYMENT_NOT_ALLOWED, 'Facture non payable en ligne');
+      const open = await this.prisma.paymentTransaction.findFirst({
+        where: { invoiceId, status: { in: ['INITIATED', 'PENDING'] } },
+      });
+      if (open) return this.view(open);
+      const providerRow = await this.providerRow();
+      const t = await this.prisma.paymentTransaction.create({
+        data: {
+          purpose,
+          method: 'PLATFORM',
+          amount: inv.amount + inv.taxAmount,
+          currency: inv.currency,
+          invoiceId,
+          payerUserId: auth.userId,
+          providerId: providerRow.id,
+          idempotencyKey: `pay:${randomUUID()}`,
+        },
+      });
+      const payer = await this.prisma.user.findUniqueOrThrow({ where: { id: auth.userId } });
+      const res = await this.call(t.id, 'initialize', { amount: Number(t.amount), reference: t.id }, () =>
+        this.provider.initialize({
+          amount: t.amount,
+          currency: t.currency,
+          reference: t.id,
+          payerPhone: payer.phone,
+          description: `FasoRent facture ${inv.number}`,
+        }),
+      );
+      const updated = await this.prisma.paymentTransaction.update({
+        where: { id: t.id },
+        data: { providerReference: res.providerReference, status: 'PENDING' },
+      });
+      return { ...this.view(updated), instructions: res.instructions };
+    });
+  }
+
   // ───────────────────────────── Initialisation ─────────────────────────────
 
   async initiate(
@@ -243,9 +296,37 @@ export class PaymentsService {
       });
       if (done.count !== 1) return; // déjà traité : aucune double écriture
       const t = await tx.paymentTransaction.findUniqueOrThrow({ where: { id: transactionId } });
-      const booking = await tx.booking.findUniqueOrThrow({ where: { id: t.bookingId! } });
       const clearing = await this.ledger.clearing(tx, this.provider.key, t.currency);
       const journal = `payment:${t.id}`;
+      if (t.invoiceId) {
+        const revenue = await this.ledger.account(
+          tx,
+          t.purpose === 'SPONSORING' ? 'platform:sponsoring' : 'platform:subscriptions',
+          t.purpose === 'SPONSORING' ? 'Sponsoring' : 'Abonnements professionnels',
+          'REVENUE',
+          t.currency,
+        );
+        await this.ledger.post(tx, journal, [
+          {
+            debit: clearing,
+            credit: revenue,
+            amount: t.amount,
+            origin: 'PAYMENT',
+            transactionId: t.id,
+            description: `Facture ${t.invoiceId}`,
+          },
+        ]);
+        await tx.invoice.update({ where: { id: t.invoiceId }, data: { status: 'PAID', paidAt: new Date() } });
+        for (const hook of this.invoiceHooks) await hook(tx, t);
+        await emitEvent(tx, {
+          aggregateType: 'invoice',
+          aggregateId: t.invoiceId,
+          type: 'invoice.paid',
+          payload: { purpose: t.purpose, amount: Number(t.amount) },
+        });
+        return;
+      }
+      const booking = await tx.booking.findUniqueOrThrow({ where: { id: t.bookingId! } });
       if (t.purpose === 'DEPOSIT') {
         await this.ledger.post(tx, journal, [
           {

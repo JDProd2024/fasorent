@@ -79,6 +79,9 @@ export const ErrorCode = {
   USER_BLOCKED: 'USER_BLOCKED',
   REVIEW_NOT_ALLOWED: 'REVIEW_NOT_ALLOWED',
   DISPUTE_INVALID: 'DISPUTE_INVALID',
+  // Lots 6-7
+  PLAN_LIMIT_REACHED: 'PLAN_LIMIT_REACHED',
+  IMPORT_INVALID: 'IMPORT_INVALID',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

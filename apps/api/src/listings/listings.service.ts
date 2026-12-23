@@ -9,6 +9,7 @@ import {
   OrgCapability,
 } from '@fasorent/types';
 import { ApiError } from '../common/api-error';
+import { orgListingQuota } from '../pro/limits';
 import { RequestMeta } from '../common/request-context';
 import { AuditService } from '../audit/audit.service';
 import { emitEvent } from '../audit/outbox';
@@ -60,7 +61,7 @@ export class ListingsService {
     const l = await this.prisma.listing.findFirst({ where: { id, deletedAt: null } });
     if (!l) throw ApiError.notFound('Annonce introuvable');
     if (l.organizationId)
-      await this.orgs.assertCapability(auth, l.organizationId, OrgCapability.MANAGE_LISTINGS);
+      await this.orgs.assertAgency(auth, l.organizationId, OrgCapability.MANAGE_LISTINGS, l.agencyId);
     else if (l.ownerUserId !== auth.userId) throw ApiError.notFound('Annonce introuvable');
     return l;
   }
@@ -101,8 +102,24 @@ export class ListingsService {
 
   async create(auth: AuthContext, dto: CreateListingDto, meta: RequestMeta) {
     const { attributes: defs } = await this.assertCategory(dto.categoryId);
-    if (dto.organizationId)
-      await this.orgs.assertCapability(auth, dto.organizationId, OrgCapability.MANAGE_LISTINGS);
+    let agencyId: string | null = null;
+    if (dto.organizationId) {
+      ({ agencyId } = await this.orgs.assertAgency(
+        auth,
+        dto.organizationId,
+        OrgCapability.MANAGE_LISTINGS,
+        dto.agencyId,
+      ));
+      if (agencyId) await this.orgs.agency(dto.organizationId, agencyId);
+      const quota = await orgListingQuota(this.prisma, dto.organizationId);
+      if (quota.used >= quota.limit)
+        throw ApiError.forbidden(
+          ErrorCode.PLAN_LIMIT_REACHED,
+          'Plafond d’annonces de votre offre atteint',
+          quota,
+        );
+    } else if (dto.agencyId)
+      throw ApiError.badRequest(ErrorCode.VALIDATION_FAILED, 'Agence sans organisation');
     assertDurations(dto.minDurationMinutes, dto.maxDurationMinutes);
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: auth.userId },
@@ -116,6 +133,7 @@ export class ListingsService {
       const listing = await tx.listing.create({
         data: {
           ...fields,
+          agencyId,
           ownerUserId: auth.userId,
           bookingMode: dto.bookingMode ?? category.defaultBookingMode,
           countryCode: user.countryCode,
@@ -360,13 +378,15 @@ export class ListingsService {
   }
 
   async mine(auth: AuthContext, q: MyListingsQuery, locale: string) {
-    if (q.organizationId) await this.orgs.assertCapability(auth, q.organizationId, OrgCapability.VIEW);
+    const scope = q.organizationId
+      ? await this.orgs.access(auth, q.organizationId, OrgCapability.VIEW)
+      : null;
     const rows = await this.prisma.listing.findMany({
       where: {
         deletedAt: null,
         status: q.status,
         ...(q.organizationId
-          ? { organizationId: q.organizationId }
+          ? { organizationId: q.organizationId, ...(scope?.agencyId ? { agencyId: scope.agencyId } : {}) }
           : { ownerUserId: auth.userId, organizationId: null }),
       },
       include: DETAIL_INCLUDE,

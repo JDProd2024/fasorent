@@ -2162,6 +2162,16 @@ model Promotion {
   @@map("promotions")
 }
 
+// Numérotation légale des factures : continue et sans trou, par série et par année (A-20)
+model InvoiceSequence {
+  series String
+  year   Int
+  last   Int    @default(0)
+
+  @@id([series, year])
+  @@map("invoice_sequences")
+}
+
 // Contenu sponsorisé toujours signalé comme tel (§4.1)
 model SponsoredListing {
   id        String   @id @default(uuid(7)) @db.Uuid

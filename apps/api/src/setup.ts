@@ -14,6 +14,8 @@ export function configureApp(app: NestExpressApplication): void {
   app.set('trust proxy', env.TRUST_PROXY ? 1 : false);
   app.disable('x-powered-by');
   app.useBodyParser('json', { limit: '100kb' });
+  // Import d'annonces (§9.1) : fichier CSV brut, jusqu'à 1 000 lignes.
+  app.useBodyParser('text', { type: 'text/csv', limit: '2mb' });
   app.enableCors({
     origin: env.CORS_ORIGINS.length ? env.CORS_ORIGINS : false,
     credentials: true,

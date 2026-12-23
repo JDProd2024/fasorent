@@ -87,6 +87,36 @@ export async function seedBookingReference(prisma: PrismaClient): Promise<void> 
     },
   });
 
+  // Offres professionnelles prépayées (A-20) : prix proposés, à valider par le commanditaire.
+  for (const plan of [
+    {
+      key: 'pro-mensuel',
+      name: 'Pro mensuel',
+      priceAmount: 15_000n,
+      period: 'MONTH' as const,
+      limits: { listings: 200, members: 10, agencies: 5 },
+    },
+    {
+      key: 'pro-annuel',
+      name: 'Pro annuel',
+      priceAmount: 150_000n,
+      period: 'YEAR' as const,
+      limits: { listings: 200, members: 10, agencies: 5 },
+    },
+    {
+      key: 'agence-mensuel',
+      name: 'Agence mensuel',
+      priceAmount: 40_000n,
+      period: 'MONTH' as const,
+      limits: { listings: 2_000, members: 50, agencies: 30 },
+    },
+  ])
+    await prisma.subscriptionPlan.upsert({
+      where: { key: plan.key },
+      update: {},
+      create: { ...plan, countryCode: 'BF', currency: 'XOF' },
+    });
+
   if (!(await prisma.contractTemplate.count({ where: { key: DEFAULT_CONTRACT_KEY } })))
     await prisma.contractTemplate.create({
       data: { key: DEFAULT_CONTRACT_KEY, locale: 'fr', version: 1, body: DEFAULT_CONTRACT_BODY },

@@ -36,6 +36,13 @@ export class CreateListingDto {
   @IsUUID()
   organizationId?: string;
 
+  @ApiPropertyOptional({
+    description: 'Agence de l’organisation (imposée pour un membre rattaché à une agence)',
+  })
+  @IsOptional()
+  @IsUUID()
+  agencyId?: string;
+
   @ApiProperty({ example: 'Chapiteau 10 × 20 m avec bâches latérales' })
   @IsString()
   @Length(5, 120)
@@ -148,7 +155,7 @@ export class CreateListingDto {
 }
 
 export class UpdateListingDto extends PartialType(
-  OmitType(CreateListingDto, ['organizationId', 'quantity'] as const),
+  OmitType(CreateListingDto, ['organizationId', 'agencyId', 'quantity'] as const),
 ) {}
 
 export class MediaItemDto {
