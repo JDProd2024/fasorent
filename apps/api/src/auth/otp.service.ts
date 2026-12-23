@@ -17,6 +17,8 @@ const MESSAGES: Record<OtpPurpose, (code: string) => string> = {
     `FasoRent : votre code de vérification est ${c}. Il expire dans 10 minutes. Ne le communiquez à personne.`,
   PASSWORD_RESET: (c) =>
     `FasoRent : code de réinitialisation du mot de passe ${c}. Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.`,
+  CONTRACT_SIGNATURE: (c) =>
+    `FasoRent : code ${c} pour signer votre contrat de location. Le saisir vaut acceptation du contrat. Expire dans 10 minutes.`,
 };
 
 /**

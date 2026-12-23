@@ -183,6 +183,7 @@ model Session {
 enum OtpPurpose {
   PHONE_VERIFICATION
   PASSWORD_RESET
+  CONTRACT_SIGNATURE
 }
 
 // Codes à usage unique envoyés par SMS. Seule l'empreinte HMAC du code est conservée.
@@ -418,6 +419,7 @@ enum MediaPurpose {
   LISTING_VIDEO
   DOCUMENT
   AVATAR
+  EVIDENCE // constats, preuves de remise, de paiement et de litige : toujours privé
 }
 
 enum MediaScanStatus {
@@ -987,6 +989,8 @@ model Booking {
   taxAmount                   BigInt        @default(0) // A-18
   totalAmount                 BigInt // hors caution
   depositAmount               BigInt        @default(0) // jamais dans le chiffre d'affaires (§4.4)
+  latePenaltyAmount           BigInt        @default(0) // A-12 : proposée au retour, réglée hors total
+  renterMessage               String?
   priceBreakdown              Json // instantané du calcul serveur présenté au locataire
   cancellationPolicyVersionId String?       @db.Uuid
   holdExpiresAt               DateTime?     @db.Timestamptz(3)

@@ -252,11 +252,19 @@ export class SearchService {
       ) t ORDER BY s DESC LIMIT 8`);
     const all = await this.categories.all();
     const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    // Les noms qui commencent par la saisie, puis les plus courts (catégories générales), d'abord.
+    const nq = norm(q);
     const categories = ids
-      .map((id) => all.get(id)!)
-      .filter((c) => norm(this.categories.label(c, locale).name).includes(norm(q)))
+      .map((id) => ({ c: all.get(id)!, name: this.categories.label(all.get(id)!, locale).name }))
+      .filter((x) => norm(x.name).includes(nq))
+      .sort(
+        (a, b) =>
+          Number(!norm(a.name).startsWith(nq)) - Number(!norm(b.name).startsWith(nq)) ||
+          a.name.length - b.name.length ||
+          a.name.localeCompare(b.name, 'fr'),
+      )
       .slice(0, 5)
-      .map((c) => ({ slug: c.slug, name: this.categories.label(c, locale).name }));
+      .map((x) => ({ slug: x.c.slug, name: x.name }));
     return { titles: titles.map((t) => t.title), categories };
   }
 }

@@ -14,6 +14,12 @@ export const MEDIA_LIMITS = {
     perListing: 10,
   },
   AVATAR: { maxBytes: 5 * 1024 * 1024, mimeTypes: ['image/jpeg', 'image/png', 'image/webp'], perListing: 0 },
+  /** Constats, preuves de remise, de paiement direct et de litige : toujours privés. */
+  EVIDENCE: {
+    maxBytes: 10 * 1024 * 1024,
+    mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
+    perListing: 0,
+  },
 } as const;
 
 export type MediaPurposeKey = keyof typeof MEDIA_LIMITS;

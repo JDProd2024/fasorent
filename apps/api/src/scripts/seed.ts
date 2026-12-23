@@ -5,6 +5,7 @@
  */
 import { PrismaClient } from '@prisma/client';
 import { PERMISSION_DESCRIPTIONS, ROLES } from '@fasorent/types';
+import { seedBookingReference } from './booking-seed';
 import { seedCatalog } from './catalog-seed';
 
 export async function seed(prisma: PrismaClient): Promise<void> {
@@ -48,6 +49,7 @@ export async function seed(prisma: PrismaClient): Promise<void> {
   }
 
   await seedCatalog(prisma);
+  await seedBookingReference(prisma);
 }
 
 if (require.main === module) {

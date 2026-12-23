@@ -1,6 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, open, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, open, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -37,6 +37,8 @@ export interface ObjectStorage {
   head(key: string): Promise<{ sizeBytes: number; sha256Hex: string | null } | null>;
   readStart(key: string, bytes: number): Promise<Buffer>;
   readStream(key: string): Promise<Readable>;
+  /** Écriture par le serveur d'un document qu'il a lui-même produit (contrat PDF…). */
+  put(key: string, body: Buffer, mimeType: string): Promise<void>;
   delete(key: string): Promise<void>;
   publicUrl(key: string): string;
   signedGetUrl(key: string, ttlSec: number): Promise<string>;
@@ -110,6 +112,18 @@ export class S3Storage implements ObjectStorage {
   async readStream(key: string): Promise<Readable> {
     const r = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
     return r.Body as Readable;
+  }
+
+  async put(key: string, body: Buffer, mimeType: string): Promise<void> {
+    await this.client.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: body,
+        ContentType: mimeType,
+        ChecksumSHA256: createHash('sha256').update(body).digest('base64'),
+      }),
+    );
   }
 
   async delete(key: string): Promise<void> {
@@ -253,6 +267,12 @@ export class LocalStorage implements ObjectStorage {
 
   async readStream(key: string): Promise<Readable> {
     return createReadStream(this.path(key));
+  }
+
+  async put(key: string, body: Buffer): Promise<void> {
+    const dest = this.path(key);
+    await mkdir(dirname(dest), { recursive: true });
+    await writeFile(dest, body);
   }
 
   async delete(key: string): Promise<void> {

@@ -53,6 +53,9 @@ const schema = z
       .default(15 * 60),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
     TRUST_PROXY: envBool.default(false),
+    // Tâches périodiques (expirations A-09, retards) : une seule instance les exécute en production.
+    JOBS_ENABLED: envBool.default(false),
+    JOBS_INTERVAL_SEC: z.coerce.number().int().min(10).max(3600).default(60),
   })
   .superRefine((env, ctx) => {
     const live = env.NODE_ENV === 'production' || env.NODE_ENV === 'staging';

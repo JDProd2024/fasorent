@@ -22,8 +22,8 @@ export class ApiError extends HttpException {
   static unauthorized(code: ErrorCode = ErrorCode.UNAUTHENTICATED, message = 'Authentification requise') {
     return new ApiError(code, message, HttpStatus.UNAUTHORIZED);
   }
-  static forbidden(code: ErrorCode = ErrorCode.FORBIDDEN, message = 'Accès refusé') {
-    return new ApiError(code, message, HttpStatus.FORBIDDEN);
+  static forbidden(code: ErrorCode = ErrorCode.FORBIDDEN, message = 'Accès refusé', details?: unknown) {
+    return new ApiError(code, message, HttpStatus.FORBIDDEN, details);
   }
   static notFound(message = 'Ressource introuvable') {
     return new ApiError(ErrorCode.NOT_FOUND, message, HttpStatus.NOT_FOUND);

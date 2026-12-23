@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { MediaFile, MediaPurpose } from '@prisma/client';
+import { MediaFile, MediaPurpose, Prisma } from '@prisma/client';
 import { ErrorCode, MEDIA_LIMITS, Permission } from '@fasorent/types';
 import { ApiError } from '../common/api-error';
 import { RequestMeta } from '../common/request-context';
@@ -66,7 +66,7 @@ export class MediaService {
     if (pending >= PENDING_PER_DAY)
       throw ApiError.tooMany(ErrorCode.MEDIA_LIMIT_REACHED, 'Trop de téléversements en attente');
 
-    const visibility = dto.purpose === 'DOCUMENT' ? 'PRIVATE' : 'PUBLIC';
+    const visibility = dto.purpose === 'DOCUMENT' || dto.purpose === 'EVIDENCE' ? 'PRIVATE' : 'PUBLIC';
     const now = new Date();
     const key = `${visibility.toLowerCase()}/${dto.purpose.toLowerCase()}/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${randomUUID()}.${EXTENSIONS[dto.mimeType]}`;
     const media = await this.prisma.mediaFile.create({
@@ -87,6 +87,47 @@ export class MediaService {
       UPLOAD_TTL_SEC,
     );
     return { mediaId: media.id, upload };
+  }
+
+  /**
+   * Enregistre un document produit par le serveur (contrat, rapport) : privé, contrôlé d'office
+   * puisqu'il ne vient pas d'un utilisateur, avec son empreinte SHA-256.
+   */
+  async storeGenerated(
+    ownerUserId: string,
+    body: Buffer,
+    mimeType: 'application/pdf' | 'text/csv',
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<MediaFile> {
+    const now = new Date();
+    const ext = mimeType === 'application/pdf' ? 'pdf' : 'csv';
+    const key = `private/generated/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${randomUUID()}.${ext}`;
+    await this.storage.put(key, body, mimeType);
+    return db.mediaFile.create({
+      data: {
+        ownerUserId,
+        visibility: 'PRIVATE',
+        purpose: 'DOCUMENT',
+        storageKey: key,
+        mimeType,
+        sizeBytes: body.length,
+        sha256: createHash('sha256').update(body).digest('hex'),
+        scanStatus: 'CLEAN',
+        uploadedAt: now,
+      },
+    });
+  }
+
+  /** Lecture serveur d'un document stocké (vérification d'empreinte d'un contrat). */
+  async read(media: MediaFile): Promise<Buffer> {
+    const chunks: Buffer[] = [];
+    for await (const c of await this.storage.readStream(media.storageKey)) chunks.push(c as Buffer);
+    return Buffer.concat(chunks);
+  }
+
+  /** URL signée courte d'un média privé, après contrôle d'accès par l'appelant. */
+  signedUrl(media: MediaFile): Promise<string> {
+    return this.storage.signedGetUrl(media.storageKey, PRIVATE_URL_TTL_SEC);
   }
 
   async complete(auth: AuthContext, id: string, meta: RequestMeta) {
