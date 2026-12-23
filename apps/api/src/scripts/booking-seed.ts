@@ -73,6 +73,20 @@ export async function seedBookingReference(prisma: PrismaClient): Promise<void> 
       data: { key: SETTING_RENTER_KYC_THRESHOLD, countryCode: 'BF', value: DEFAULT_RENTER_KYC_THRESHOLD },
     });
 
+  // Prestataire simulé (A-13) : actif seulement hors production, l'API refusant « sandbox » en production.
+  await prisma.paymentProvider.upsert({
+    where: { key: 'sandbox' },
+    update: {},
+    create: {
+      key: 'sandbox',
+      name: 'Prestataire simulé',
+      kind: 'AGGREGATOR',
+      countryCode: 'BF',
+      environment: 'SANDBOX',
+      isActive: true,
+    },
+  });
+
   if (!(await prisma.contractTemplate.count({ where: { key: DEFAULT_CONTRACT_KEY } })))
     await prisma.contractTemplate.create({
       data: { key: DEFAULT_CONTRACT_KEY, locale: 'fr', version: 1, body: DEFAULT_CONTRACT_BODY },

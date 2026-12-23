@@ -97,6 +97,7 @@ export interface Prepared {
 export class BookingsService {
   private readonly logger = new Logger(BookingsService.name);
   private readonly confirmedHooks: ((tx: Tx, booking: Booking) => Promise<void>)[] = [];
+  private readonly cancelledHooks: ((bookingId: string) => Promise<void>)[] = [];
 
   constructor(
     private readonly prisma: PrismaService,
@@ -671,6 +672,10 @@ export class BookingsService {
       },
       dto.details,
     );
+    for (const hook of this.cancelledHooks)
+      await hook(id).catch((e: Error) =>
+        this.logger.error(`Remboursement après annulation de ${id} : ${e.message}`),
+      );
     await this.audit.log(
       {
         event: 'booking.cancelled',
@@ -903,6 +908,11 @@ export class BookingsService {
         },
       });
     for (const hook of this.confirmedHooks) await hook(tx, booking);
+  }
+
+  /** Après une annulation validée (remboursement…), hors transaction : appels au prestataire. */
+  onCancelled(hook: (bookingId: string) => Promise<void>): void {
+    this.cancelledHooks.push(hook);
   }
 
   /** Abonnement à la confirmation (génération du contrat…), dans la même transaction. */

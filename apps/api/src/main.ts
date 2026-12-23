@@ -8,7 +8,10 @@ import { ENV, Env } from './config/env';
 import { buildOpenApi, configureApp } from './setup';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: false });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: false,
+    rawBody: true, // webhooks : signature calculée sur le corps brut (§6.3)
+  });
   configureApp(app);
   const env = app.get<Env>(ENV);
   if (env.NODE_ENV !== 'production') SwaggerModule.setup('api/docs', app, buildOpenApi(app));

@@ -20,7 +20,7 @@ export interface Ctx {
 
 export async function createApp(): Promise<Ctx> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false });
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false, rawBody: true });
   configureApp(app);
   await app.init();
   const db = new PrismaClient();

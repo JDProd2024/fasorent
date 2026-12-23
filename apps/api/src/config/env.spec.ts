@@ -14,10 +14,10 @@ describe('configuration', () => {
   });
 
   it.each(['staging', 'production'])(
-    '%s : SMS simulé, stockage local et absence d’antivirus refusés',
+    '%s : SMS simulé, stockage local, absence d’antivirus et paiement simulé refusés',
     (NODE_ENV) => {
       expect(() => loadEnv({ ...base, NODE_ENV, CORS_ORIGINS: 'https://fasorent.bf' })).toThrow(
-        /SMS_PROVIDER[\s\S]*STORAGE_DRIVER[\s\S]*MEDIA_SCANNER/,
+        /SMS_PROVIDER[\s\S]*STORAGE_DRIVER[\s\S]*MEDIA_SCANNER[\s\S]*PAYMENT_PROVIDER/,
       );
     },
   );

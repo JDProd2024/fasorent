@@ -56,6 +56,9 @@ const schema = z
     // Tâches périodiques (expirations A-09, retards) : une seule instance les exécute en production.
     JOBS_ENABLED: envBool.default(false),
     JOBS_INTERVAL_SEC: z.coerce.number().int().min(10).max(3600).default(60),
+    // Prestataire de paiement (§6.2, A-13). "sandbox" : simulation, développement et recette seulement.
+    PAYMENT_PROVIDER: z.enum(['sandbox']).default('sandbox'),
+    PAYMENT_SANDBOX_SECRET: z.string().min(16).default('sandbox-webhook-secret-dev'),
   })
   .superRefine((env, ctx) => {
     const live = env.NODE_ENV === 'production' || env.NODE_ENV === 'staging';
@@ -91,6 +94,14 @@ const schema = z
         if (!env[k])
           ctx.addIssue({ code: 'custom', path: [k], message: 'obligatoire avec STORAGE_DRIVER=s3' });
       }
+    }
+    if (live && env.PAYMENT_PROVIDER === 'sandbox') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PAYMENT_PROVIDER'],
+        message:
+          'prestataire simulé interdit hors development/test : contrat avec un prestataire agréé requis (A-13)',
+      });
     }
     if (live && env.CORS_ORIGINS.length === 0) {
       ctx.addIssue({ code: 'custom', path: ['CORS_ORIGINS'], message: 'obligatoire hors development/test' });

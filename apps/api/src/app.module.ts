@@ -5,6 +5,7 @@ import { AdminModule } from './admin/admin.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { CategoriesModule } from './categories/categories.module';
 import { IdempotencyModule } from './common/idempotency.service';
+import { FinanceModule } from './finance/finance.module';
 import { ListingsModule } from './listings/listings.module';
 import { MediaModule } from './media/media.module';
 import { SearchModule } from './search/search.module';
@@ -45,6 +46,7 @@ import { UsersModule } from './users/users.module';
     SearchModule,
     IdempotencyModule,
     BookingsModule,
+    FinanceModule,
   ],
   controllers: [HealthController],
   providers: [
