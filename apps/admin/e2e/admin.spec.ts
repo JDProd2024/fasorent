@@ -252,4 +252,72 @@ test.describe('Back-office', () => {
     await expect(page.getByText('Rôle attribué.')).toBeVisible();
     await expect(row).toContainText('Support');
   });
+
+  test('administrateur : catégorie créée, attribut ajouté, visible aussitôt dans le catalogue public', async ({
+    page,
+  }) => {
+    const label = `Sonorisation ${randomBytes(2).toString('hex')}`;
+    await staffWithMfa(page, 'admin');
+    await page.getByRole('link', { name: 'Catalogue' }).click();
+    await page.getByLabel('Nom (français)').fill(label);
+    await page.getByLabel('Parent').selectOption({ label: 'Événementiel' });
+    await page.getByRole('button', { name: 'Créer' }).click();
+    await expect(page.getByText('Catégorie créée, visible aussitôt.')).toBeVisible();
+    await expect(page.getByTestId('category-title')).toHaveText(label);
+
+    await page.getByLabel('Libellé (français)').fill('Puissance');
+    await page.getByLabel('Type', { exact: true }).last().selectOption('SELECT');
+    await page.getByLabel('Choix, séparés par des virgules').fill('500 W, 1 000 W, 2 000 W');
+    await page.getByRole('button', { name: 'Ajouter l’attribut' }).click();
+    await expect(page.getByText('Attribut ajouté')).toBeVisible();
+    await expect(page.getByTestId('attributes')).toContainText('1 000 W');
+    await page.getByLabel('Puissance obligatoire').click();
+    await expect(page.getByText('Attribut mis à jour.')).toBeVisible();
+    await expect(page.getByLabel('Puissance obligatoire')).toBeChecked();
+
+    // Passer la catégorie en réglementée exige une justification.
+    await page.getByLabel('Réglementation').selectOption('REINFORCED');
+    await expect(page.getByRole('button', { name: 'Enregistrer' }).first()).toBeDisabled();
+    await page.getByLabel(/Justification \(obligatoire/).fill('Matériel soumis à agrément, avis A-02');
+    await page.getByRole('button', { name: 'Enregistrer' }).first().click();
+    await expect(page.getByText('Réglages enregistrés.')).toBeVisible();
+
+    type Cat = { name: string; children?: Cat[] };
+    const flat = (cs: Cat[]): Cat[] => cs.flatMap((c) => [c, ...flat(c.children ?? [])]);
+    const res = await api<Cat[] | { items: Cat[] }>('/categories');
+    expect(flat(Array.isArray(res) ? res : res.items).map((c) => c.name)).toContain(label);
+  });
+
+  test('super administrateur : nouvelle devise et nouveau pays, fermé jusqu’à son ouverture', async ({
+    page,
+  }) => {
+    const letters = () => String.fromCharCode(65 + Math.floor(Math.random() * 26));
+    const currency = `Z${letters()}${letters()}`;
+    const country = `Q${letters()}`;
+    await staffWithMfa(page, 'super_admin');
+    await page.getByRole('link', { name: 'Pays et devises' }).click();
+    await expect(page.getByTestId('countries')).toContainText('BF');
+
+    await page.getByLabel('Code ISO (3 lettres)').fill(currency);
+    await page.getByLabel('Symbole').fill('¤');
+    await page.getByLabel('Décimales').fill('2');
+    await page.getByLabel('Justification').last().fill('Préparation de l’ouverture régionale');
+    await page.getByRole('button', { name: 'Ajouter la devise' }).click();
+    await expect(page.getByText(`Devise ${currency} ajoutée.`)).toBeVisible();
+
+    await page.getByLabel('Code ISO (2 lettres)').fill(country);
+    await page.getByLabel('Nom', { exact: true }).fill(`Pays test ${country}`);
+    await page.getByLabel('Devise', { exact: true }).selectOption(currency);
+    await page.getByLabel('Fuseau horaire').fill('Africa/Abidjan');
+    await page.getByLabel('Indicatif téléphonique').fill('+999');
+    await page.getByLabel('Justification').first().fill('Préparation de l’ouverture régionale');
+    await page.getByRole('button', { name: 'Ajouter le pays' }).click();
+    await expect(page.getByText(`Pays Pays test ${country} ajouté`)).toBeVisible();
+    const row = page
+      .getByTestId('countries')
+      .getByRole('row')
+      .filter({ hasText: `(${country})` });
+    await expect(row).toContainText('fermé');
+    await expect(row).toContainText(currency);
+  });
 });

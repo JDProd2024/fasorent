@@ -22,6 +22,8 @@ Téléphone perdu : un super administrateur réinitialise le second facteur du c
 | Commissions | super admin | règles en vigueur et historique ; une nouvelle version (taux, catégorie, particuliers ou professionnels, plancher et plafond) clôt l'ancienne, justification obligatoire ; les réservations confirmées gardent leur taux |
 | Comptes | modérateur, admin, super admin | recherche par téléphone, e-mail ou nom ; suspendre ou réactiver (sessions coupées) ; attribuer ou retirer un rôle ; réinitialiser le second facteur d'un agent qui a perdu son téléphone. Jamais sur son propre compte |
 | Versements | agent financier | approuver ou rejeter les demandes de versement des propriétaires, avec justification. **On ne valide jamais sa propre demande** (refus automatique) |
+| Catalogue | admin, super admin | arbre des catégories ; créer une catégorie (visible aussitôt) ; réglages : réglementation (justification obligatoire pour la changer), mode de réservation, délais de blocage, d'acceptation et de paiement, paiement direct, ordre ; traduction anglaise ; attributs (type, choix, unité, obligatoire, filtre, actif), hérités par les sous-catégories ; désactiver ou réactiver, avec motif |
+| Pays et devises | super admin | pays ouverts ou fermés ; ajouter une devise ou un pays (fermé jusqu'à son ouverture) ; ouvrir ou fermer avec motif. Aucun montant existant ne change |
 | Journal | admin, super admin | qui a fait quoi, quand, sur quelle ressource, avec quelle justification ; filtre par type |
 
 ## Bonnes pratiques
@@ -31,6 +33,4 @@ Téléphone perdu : un super administrateur réinitialise le second facteur du c
 - En cas de doute sur une annonce réglementée (A-02), refuser avec le motif « catégorie réglementée en attente d'autorisation ».
 - Fin de poste : « Déconnexion » (la session est aussi coupée après inactivité).
 
-## Réglages restant dans l'API (super administrateur)
-
-Pays et devises (`/admin/countries`, `/admin/currencies`), catégories et attributs, mises en avant offertes. Chaque modification demande une justification et figure au journal.
+Les mises en avant offertes se gèrent encore par l'API (`/admin/sponsored-listings`).

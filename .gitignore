@@ -17,3 +17,4 @@ apps/api/openapi.json
 next-env.d.ts
 playwright-report/
 test-results/
+*.tsbuildinfo

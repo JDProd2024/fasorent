@@ -25,7 +25,8 @@
 
 | Livrable | Preuve |
 |---|---|
-| Fiche de litige et décision dans le back-office | Playwright admin (7 tests) |
+| Fiche de litige et décision dans le back-office | Playwright admin (9 tests) |
+| Écrans Catalogue (catégories, réglages, traductions, attributs) et Pays et devises | Playwright admin |
 | Écrans Commissions (règles versionnées) et Comptes (suspension, rôles, second facteur) | Playwright admin |
 | Dérivés WebP 400/1200 px des photos publiques, métadonnées retirées | test unitaire, e2e catalogue |
 
@@ -38,4 +39,3 @@
 | Paiements réels (EX-35) | décision A-13 et contrat prestataire |
 | CSP à nonces sur le site | amélioration technique |
 | Mesures sur l'infrastructure et les téléphones de référence | hébergeur, recette du commanditaire |
-| Écrans de catégories, pays et devises dans le back-office (aujourd'hui par l'API) | priorités du commanditaire |

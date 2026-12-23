@@ -15,6 +15,8 @@ const NAV: { href: string; label: string; perm?: string }[] = [
   { href: '/finance', label: 'Versements', perm: 'payouts.approve' },
   { href: '/commissions', label: 'Commissions', perm: 'commissions.manage' },
   { href: '/comptes', label: 'Comptes', perm: 'users.read' },
+  { href: '/catalogue', label: 'Catalogue', perm: 'categories.manage' },
+  { href: '/pays', label: 'Pays et devises', perm: 'settings.manage' },
   { href: '/journal', label: 'Journal', perm: 'audit.read' },
 ];
 
