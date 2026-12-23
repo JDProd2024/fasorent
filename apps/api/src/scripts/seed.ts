@@ -5,6 +5,7 @@
  */
 import { PrismaClient } from '@prisma/client';
 import { PERMISSION_DESCRIPTIONS, ROLES } from '@fasorent/types';
+import { seedCatalog } from './catalog-seed';
 
 export async function seed(prisma: PrismaClient): Promise<void> {
   await prisma.currency.upsert({
@@ -45,6 +46,8 @@ export async function seed(prisma: PrismaClient): Promise<void> {
       skipDuplicates: true,
     });
   }
+
+  await seedCatalog(prisma);
 }
 
 if (require.main === module) {

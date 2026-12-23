@@ -15,6 +15,10 @@ export class ApiError extends HttpException {
   static badRequest(code: ErrorCode, message: string, details?: unknown) {
     return new ApiError(code, message, HttpStatus.BAD_REQUEST, details);
   }
+  /** Requête bien formée mais refusée par une règle métier (attribut obligatoire, catégorie fermée…). */
+  static unprocessable(code: ErrorCode, message: string, details?: unknown) {
+    return new ApiError(code, message, HttpStatus.UNPROCESSABLE_ENTITY, details);
+  }
   static unauthorized(code: ErrorCode = ErrorCode.UNAUTHENTICATED, message = 'Authentification requise') {
     return new ApiError(code, message, HttpStatus.UNAUTHORIZED);
   }
@@ -24,8 +28,8 @@ export class ApiError extends HttpException {
   static notFound(message = 'Ressource introuvable') {
     return new ApiError(ErrorCode.NOT_FOUND, message, HttpStatus.NOT_FOUND);
   }
-  static conflict(code: ErrorCode, message: string) {
-    return new ApiError(code, message, HttpStatus.CONFLICT);
+  static conflict(code: ErrorCode, message: string, details?: unknown) {
+    return new ApiError(code, message, HttpStatus.CONFLICT, details);
   }
   static tooMany(code: ErrorCode, message: string, details?: unknown) {
     return new ApiError(code, message, HttpStatus.TOO_MANY_REQUESTS, details);

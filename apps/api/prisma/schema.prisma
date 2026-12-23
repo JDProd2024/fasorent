@@ -413,6 +413,13 @@ enum MediaVisibility {
   PRIVATE
 }
 
+enum MediaPurpose {
+  LISTING_PHOTO
+  LISTING_VIDEO
+  DOCUMENT
+  AVATAR
+}
+
 enum MediaScanStatus {
   PENDING
   CLEAN
@@ -420,19 +427,22 @@ enum MediaScanStatus {
 }
 
 model MediaFile {
-  id          String          @id @default(uuid(7)) @db.Uuid
-  ownerUserId String          @db.Uuid
-  visibility  MediaVisibility
-  storageKey  String          @unique
-  mimeType    String
-  sizeBytes   Int
-  width       Int?
-  height      Int?
-  durationSec Int?
-  sha256      String          @db.Char(64)
-  scanStatus  MediaScanStatus @default(PENDING)
-  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
-  deletedAt   DateTime?       @db.Timestamptz(3)
+  id           String          @id @default(uuid(7)) @db.Uuid
+  ownerUserId  String          @db.Uuid
+  visibility   MediaVisibility
+  purpose      MediaPurpose
+  storageKey   String          @unique
+  mimeType     String
+  sizeBytes    Int
+  width        Int?
+  height       Int?
+  durationSec  Int?
+  sha256       String          @db.Char(64)
+  scanStatus   MediaScanStatus @default(PENDING)
+  uploadedAt   DateTime?       @db.Timestamptz(3) // fichier reçu et contrôlé (taille, empreinte, type réel)
+  rejectReason String?
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+  deletedAt    DateTime?       @db.Timestamptz(3)
 
   owner User @relation(fields: [ownerUserId], references: [id])
 
@@ -623,6 +633,7 @@ model Listing {
   // Colonnes générées par la base (migration constraints) : ne jamais les écrire depuis l'application
   location               Unsupported("geography(Point,4326)")? @default(dbgenerated())
   searchVector           Unsupported("tsvector")?              @default(dbgenerated())
+  submittedAt            DateTime?                             @db.Timestamptz(3) // file de modération
   publishedAt            DateTime?                             @db.Timestamptz(3)
   createdAt              DateTime                              @default(now()) @db.Timestamptz(3)
   updatedAt              DateTime                              @updatedAt @db.Timestamptz(3)
@@ -655,6 +666,7 @@ model Listing {
   @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "listings_title_trgm_idx")
   @@index([ownerUserId, status])
   @@index([organizationId, status])
+  @@index([status, submittedAt])
   @@map("listings")
 }
 

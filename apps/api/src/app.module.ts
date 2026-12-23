@@ -2,6 +2,10 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AdminModule } from './admin/admin.module';
+import { CategoriesModule } from './categories/categories.module';
+import { ListingsModule } from './listings/listings.module';
+import { MediaModule } from './media/media.module';
+import { SearchModule } from './search/search.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthGuard } from './auth/auth.guard';
 import { AuthModule } from './auth/auth.module';
@@ -33,6 +37,10 @@ import { UsersModule } from './users/users.module';
     UsersModule,
     OrganizationsModule,
     AdminModule,
+    MediaModule,
+    CategoriesModule,
+    ListingsModule,
+    SearchModule,
   ],
   controllers: [HealthController],
   providers: [

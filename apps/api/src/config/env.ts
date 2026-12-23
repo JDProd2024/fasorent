@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+/** Booléen d'environnement : « false » et « 0 » valent faux (z.coerce.boolean les lirait comme vrais). */
+const envBool = z
+  .union([z.boolean(), z.enum(['true', 'false', '1', '0'])])
+  .transform((v) => v === true || v === 'true' || v === '1');
+
 /**
  * Configuration validée au démarrage : l'API refuse de démarrer si une variable manque
  * ou si un réglage de développement est utilisé en production.
@@ -26,13 +31,28 @@ const schema = z
           .filter(Boolean),
       ),
     SMS_PROVIDER: z.enum(['console']).default('console'),
+    PUBLIC_API_URL: z.string().url().default('http://localhost:3000'),
+    // Stockage objet (§11.2). "local" : développement et tests seulement.
+    STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+    STORAGE_LOCAL_DIR: z.string().default('var/uploads'),
+    S3_BUCKET: z.string().optional(),
+    S3_REGION: z.string().default('auto'),
+    S3_ENDPOINT: z.string().url().optional(),
+    S3_FORCE_PATH_STYLE: envBool.default(false),
+    S3_ACCESS_KEY_ID: z.string().optional(),
+    S3_SECRET_ACCESS_KEY: z.string().optional(),
+    MEDIA_PUBLIC_BASE_URL: z.string().url().optional(),
+    // Analyse antivirus des fichiers téléversés (§14.1). "none" : développement et tests seulement.
+    MEDIA_SCANNER: z.enum(['none', 'clamav']).default('none'),
+    CLAMAV_HOST: z.string().default('localhost'),
+    CLAMAV_PORT: z.coerce.number().int().positive().default(3310),
     ACCESS_TOKEN_TTL_SECONDS: z.coerce
       .number()
       .int()
       .positive()
       .default(15 * 60),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
-    TRUST_PROXY: z.coerce.boolean().default(false),
+    TRUST_PROXY: envBool.default(false),
   })
   .superRefine((env, ctx) => {
     const live = env.NODE_ENV === 'production' || env.NODE_ENV === 'staging';
@@ -43,6 +63,31 @@ const schema = z
         message:
           'le fournisseur "console" est interdit hors development/test : configurer un prestataire SMS réel',
       });
+    }
+    if (live && env.STORAGE_DRIVER === 'local') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STORAGE_DRIVER'],
+        message: 'stockage local interdit hors development/test : configurer S3',
+      });
+    }
+    if (live && env.MEDIA_SCANNER === 'none') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MEDIA_SCANNER'],
+        message: 'analyse antivirus obligatoire hors development/test',
+      });
+    }
+    if (env.STORAGE_DRIVER === 's3') {
+      for (const k of [
+        'S3_BUCKET',
+        'S3_ACCESS_KEY_ID',
+        'S3_SECRET_ACCESS_KEY',
+        'MEDIA_PUBLIC_BASE_URL',
+      ] as const) {
+        if (!env[k])
+          ctx.addIssue({ code: 'custom', path: [k], message: 'obligatoire avec STORAGE_DRIVER=s3' });
+      }
     }
     if (live && env.CORS_ORIGINS.length === 0) {
       ctx.addIssue({ code: 'custom', path: ['CORS_ORIGINS'], message: 'obligatoire hors development/test' });

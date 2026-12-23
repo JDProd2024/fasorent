@@ -6,3 +6,7 @@ coverage
 .env.*
 !.env.example
 *.log
+
+# Médias du stockage local (développement)
+apps/api/var/
+apps/api/openapi.json

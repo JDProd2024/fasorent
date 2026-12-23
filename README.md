@@ -2,7 +2,7 @@
 
 Place de marché de location multisectorielle au Burkina Faso (cahier des charges FASORENT-SPEC-001, V1.0).
 
-État : **lot 1 · Fondations** livré (voir [`docs/lot1.md`](docs/lot1.md)).
+État : **lot 1 · Fondations** et **lot 2 · Catalogue** livrés (voir [`docs/lot1.md`](docs/lot1.md), [`docs/lot2.md`](docs/lot2.md)).
 
 ## Structure
 
@@ -27,7 +27,9 @@ pnpm db:migrate && pnpm build && pnpm db:seed
 pnpm dev                                               # http://localhost:3000/api/docs
 ```
 
-En développement, les SMS (codes de vérification) s'affichent dans la console de l'API.
+En développement, les SMS (codes de vérification) s'affichent dans la console de l'API, les médias sont stockés dans `apps/api/var/uploads` et l'antivirus est désactivé. Ces trois réglages sont refusés en staging et en production : prestataire SMS, stockage S3 et clamd y sont obligatoires.
+
+Le seed crée le catalogue initial (§3.1) s'il manque ; ensuite, les catégories se gèrent par `/admin/categories`. Pour publier, un compte doit avoir une identité vérifiée (`POST /admin/verifications` par un modérateur).
 
 Premier super administrateur, après son inscription par l'API :
 
@@ -46,7 +48,7 @@ DATABASE_URL=postgresql://fasorent:fasorent@localhost:5432/fasorent_test pnpm te
 ```
 
 - `test:unit` : tests unitaires ;
-- `test:e2e` : parcours HTTP complets sur une vraie base (REC-001, REC-002) ;
+- `test:e2e` : parcours HTTP complets sur une vraie base (REC-001 à REC-005) ;
 - `test:db` : garanties portées par PostgreSQL (double réservation, grand livre, commissions).
 
 ## Documents
